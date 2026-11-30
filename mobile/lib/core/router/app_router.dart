@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 // Router uygulamanın "composition root"u: feature ekranlarını yalnızca burada import ederiz.
+import '../../features/business/navigation/business_routes.dart';
 import '../../features/student/auth/presentation/login_screen.dart';
 import '../../features/student/auth/presentation/register_screen.dart';
 import '../../features/student/auth/presentation/verify_email_screen.dart';
@@ -123,11 +124,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ]),
         ],
       ),
-      // Yusuf işletme ekranlarını buraya ekler.
-      GoRoute(
-        path: Routes.business,
-        builder: (_, __) => const Scaffold(body: Center(child: Text('İşletme modu'))),
-      ),
+      businessShellRoute(),
     ],
   );
 });
