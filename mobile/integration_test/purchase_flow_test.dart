@@ -144,11 +144,15 @@ void main() {
     final auth = MockAuth();
     final orders = FakeOrders();
     when(() => auth.restoreSession()).thenAnswer((_) async => null);
-    when(() => auth.login(any(), any())).thenAnswer((_) async => const AppUser(
-          id: 'u1',
-          email: 'ali@example.com',
-          name: 'Ali',
-          role: UserRole.CUSTOMER,
+    when(() => auth.sendOtp(any())).thenAnswer((_) async {});
+    when(() => auth.verifyOtp(
+          phone: any(named: 'phone'),
+          code: any(named: 'code'),
+          name: any(named: 'name'),
+          kvkkAccepted: any(named: 'kvkkAccepted'),
+        )).thenAnswer((_) async => const OtpResult(
+          user: AppUser(id: 'u1', phone: '+905321234567', name: 'Ali', role: UserRole.CUSTOMER),
+          isNewUser: false,
         ));
 
     await t.pumpWidget(ProviderScope(
@@ -169,9 +173,11 @@ void main() {
     await t.pumpAndSettle();
 
     // 1) Giriş
-    await t.enterText(find.byKey(const Key('login_email')), 'ali@example.com');
-    await t.enterText(find.byKey(const Key('login_password')), 'sifre1234');
-    await t.tap(find.byKey(const Key('login_submit')));
+    await t.enterText(find.byKey(const Key('phone_input')), '0532 123 45 67');
+    await t.tap(find.byKey(const Key('phone_submit')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('otp_input')), '123456');
+    await t.tap(find.byKey(const Key('otp_submit')));
     await t.pumpAndSettle();
 
     // 2) Liste görünümüne geç ve paketi seç

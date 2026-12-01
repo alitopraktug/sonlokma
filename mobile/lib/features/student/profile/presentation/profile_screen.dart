@@ -60,7 +60,7 @@ class ProfileScreen extends ConsumerWidget {
             ListTile(
               leading: CircleAvatar(child: Text(p.user.name.isEmpty ? '?' : p.user.name[0])),
               title: Text(p.user.name, style: t.textTheme.titleLarge),
-              subtitle: Text(p.user.email),
+              subtitle: Text(p.user.phone),
             ),
             const SizedBox(height: 16),
             Text('Sosyal etki', style: t.textTheme.titleMedium),

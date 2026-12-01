@@ -4,9 +4,8 @@ import 'package:go_router/go_router.dart';
 
 // Router uygulamanın "composition root"u: feature ekranlarını yalnızca burada import ederiz.
 import '../../features/business/navigation/business_routes.dart';
-import '../../features/student/auth/presentation/login_screen.dart';
-import '../../features/student/auth/presentation/register_screen.dart';
-import '../../features/student/auth/presentation/verify_email_screen.dart';
+import '../../features/auth/presentation/otp_screen.dart';
+import '../../features/auth/presentation/phone_screen.dart';
 import '../../features/student/checkout/presentation/checkout_screen.dart';
 import '../../features/student/discover/presentation/discover_screen.dart';
 import '../../features/student/orders/presentation/order_detail_screen.dart';
@@ -20,8 +19,7 @@ import '../auth/auth_repository.dart';
 abstract final class Routes {
   static const splash = '/splash';
   static const login = '/login';
-  static const register = '/register';
-  static const verifyEmail = '/verify-email';
+  static const otp = '/login/otp';
 
   // CUSTOMER (alt menü sekmeleri: home / orders / profile)
   static const home = '/home';
@@ -41,9 +39,7 @@ String? authRedirect(AsyncValue<AppUser?> auth, String location) {
   if (auth.isLoading && !auth.hasValue) return location == Routes.splash ? null : Routes.splash;
 
   final user = auth.valueOrNull;
-  final onAuthPage = location == Routes.login ||
-      location == Routes.register ||
-      location == Routes.verifyEmail;
+  final onAuthPage = location == Routes.login || location == Routes.otp;
 
   if (user == null) return onAuthPage ? null : Routes.login;
 
@@ -83,14 +79,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: Routes.splash,
         builder: (_, __) => const Scaffold(body: Center(child: CircularProgressIndicator())),
       ),
-      GoRoute(path: Routes.login, builder: (_, __) => const LoginScreen()),
-      GoRoute(path: Routes.register, builder: (_, __) => const RegisterScreen()),
       GoRoute(
-        path: Routes.verifyEmail,
-        builder: (_, s) => VerifyEmailScreen(
-          email: s.extra as String?,
-          initialToken: s.uri.queryParameters['token'],
-        ),
+        path: Routes.login,
+        builder: (_, __) => const PhoneScreen(),
+        routes: [
+          GoRoute(
+            path: 'otp',
+            // Telefon yoksa (ör. derin bağlantı) giriş başına dön.
+            redirect: (_, s) => s.extra is String ? null : Routes.login,
+            builder: (_, s) => OtpScreen(phone: s.extra! as String),
+          ),
+        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => _StudentShell(shell),
