@@ -16,9 +16,12 @@ void main() {
     expect(find.text('Örnek: 532 123 45 67'), findsOneWidget);
     expect(phone, isNull);
 
-    await tester.enterText(find.byType(TextFormField), '532 123 45 67');
-    await tester.tap(find.text('SMS kodu gönder'));
-    expect(phone, '+905321234567');
+    for (final input in ['0532 123-45-67', '+90 532-123-45-67']) {
+      phone = null;
+      await tester.enterText(find.byType(TextFormField), input);
+      await tester.tap(find.text('SMS kodu gönder'));
+      expect(phone, '+905321234567', reason: input);
+    }
   });
 
   testWidgets('SMS screen gates resend and verification by request state', (

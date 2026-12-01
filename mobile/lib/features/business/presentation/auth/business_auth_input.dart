@@ -1,10 +1,12 @@
-final _turkishMobile = RegExp(r'^5[0-9]{9}$');
+final _turkishMobile = RegExp(r'^(?:\+90|0)?(5[0-9]{9})$');
+final _phoneSeparators = RegExp(r'[\s-]');
 final _otp = RegExp(r'^[0-9]{6}$');
 
-/// Normalizes the national number entered beside the fixed +90 prefix.
+/// Accepts Turkish mobile numbers in national or +90 form and returns E.164.
 String? businessPhone(String input) {
-  final digits = input.replaceAll(' ', '');
-  return _turkishMobile.hasMatch(digits) ? '+90$digits' : null;
+  final compact = input.replaceAll(_phoneSeparators, '');
+  final nationalNumber = _turkishMobile.firstMatch(compact)?.group(1);
+  return nationalNumber == null ? null : '+90$nationalNumber';
 }
 
 bool isBusinessOtp(String input) => _otp.hasMatch(input);

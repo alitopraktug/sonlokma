@@ -54,8 +54,7 @@ class _BusinessPhoneScreenState extends State<BusinessPhoneScreen> {
         enabled: !widget.busy,
         decoration: const InputDecoration(
           labelText: 'Cep telefonu',
-          prefixText: '+90 ',
-          hintText: '5XX XXX XX XX',
+          hintText: '+90 5XX XXX XX XX',
         ),
         keyboardType: TextInputType.phone,
         textInputAction: TextInputAction.done,
