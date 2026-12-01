@@ -46,7 +46,7 @@ test('OTP and refresh HTTP lifecycle, persistent limits and atomic rotation', { 
     assert.equal(response.status, status);
     assert.equal((await response.json()).code, code);
   }
-  await expectError(await post('send', { phone: '0555' }), 400, 'VALIDATION_ERROR');
+  await expectError(await post('otp/send', { phone: '0555' }), 400, 'VALIDATION_ERROR');
   const sent = await Promise.all([send(), send()]);
   assert.deepEqual(sent.map(r => r.status).sort(), [204, 429]);
   assert.equal(codes.length, 1);
