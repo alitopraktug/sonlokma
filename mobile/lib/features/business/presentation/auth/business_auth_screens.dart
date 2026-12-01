@@ -26,11 +26,17 @@ class BusinessPhoneScreen extends StatefulWidget {
 
 class _BusinessPhoneScreenState extends State<BusinessPhoneScreen> {
   final _form = GlobalKey<FormState>();
-  late String _phone = widget.initialPhone;
+  late final _phone = TextEditingController(text: widget.initialPhone);
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    super.dispose();
+  }
 
   void _submit() {
     if (!widget.busy && _form.currentState!.validate()) {
-      widget.onSend(businessPhone(_phone)!);
+      widget.onSend(businessPhone(_phone.text)!);
     }
   }
 
@@ -44,7 +50,7 @@ class _BusinessPhoneScreenState extends State<BusinessPhoneScreen> {
       const Text('Telefon numaranla işletme hesabına giriş yap.'),
       const SizedBox(height: AppSizes.space2),
       TextFormField(
-        initialValue: widget.initialPhone,
+        controller: _phone,
         enabled: !widget.busy,
         decoration: const InputDecoration(
           labelText: 'Cep telefonu',
@@ -53,7 +59,6 @@ class _BusinessPhoneScreenState extends State<BusinessPhoneScreen> {
         ),
         keyboardType: TextInputType.phone,
         textInputAction: TextInputAction.done,
-        onChanged: (value) => _phone = value,
         onFieldSubmitted: (_) => _submit(),
         validator: (value) => businessPhone(value ?? '') == null
             ? 'Örnek: 532 123 45 67'
@@ -95,11 +100,17 @@ class BusinessOtpScreen extends StatefulWidget {
 
 class _BusinessOtpScreenState extends State<BusinessOtpScreen> {
   final _form = GlobalKey<FormState>();
-  String _code = '';
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
 
   void _submit() {
     if (!widget.busy && _form.currentState!.validate()) {
-      widget.onVerify(_code);
+      widget.onVerify(_code.text);
     }
   }
 
@@ -113,6 +124,7 @@ class _BusinessOtpScreenState extends State<BusinessOtpScreen> {
       Text('${widget.maskedPhone} numarasına gelen altı haneli kodu gir.'),
       const SizedBox(height: AppSizes.space2),
       TextFormField(
+        controller: _code,
         enabled: !widget.busy,
         decoration: const InputDecoration(labelText: 'Doğrulama kodu'),
         keyboardType: TextInputType.number,
@@ -122,7 +134,6 @@ class _BusinessOtpScreenState extends State<BusinessOtpScreen> {
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(6),
         ],
-        onChanged: (value) => _code = value,
         onFieldSubmitted: (_) => _submit(),
         validator: (value) => isBusinessOtp(value ?? '')
             ? null
