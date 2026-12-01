@@ -78,6 +78,7 @@ model User {
   kvkkAcceptedAt DateTime?  @db.Timestamptz(3)
   deletedAt      DateTime?  @db.Timestamptz(3)
   createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  sessions       RefreshSession[]
   businesses     Business[]
   orders         Order[]
 }
@@ -173,4 +174,21 @@ model SuspendedMeal {
 
   @@index([businessId, status, createdAt])
   @@index([donationOrderId])
+}
+
+model OtpChallenge {
+  phoneKey String @id
+  digest String
+  sentAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  failures Int @default(0)
+  lockedUntil DateTime? @db.Timestamptz(3)
+}
+
+model RefreshSession {
+  digest String @id
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([userId])
 }
