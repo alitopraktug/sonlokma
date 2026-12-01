@@ -1,4 +1,4 @@
-import express from 'express';
+import { authErrorHandler, createAuthRouter } from './auth-http.js';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { createOtpService } from './otp-service.js';
@@ -18,9 +18,7 @@ function developmentService() {
 }
 
 export function createOtpRouter(service) {
-  const router = express.Router();
-  router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-  router.use(express.json({ limit: '4kb' }));
+  const router = createAuthRouter();
   function handle(schema, method) {
     return async (req, res) => {
       const input = schema.safeParse(req.body);
@@ -35,10 +33,6 @@ export function createOtpRouter(service) {
   }
   router.post('/send', handle(phoneInput, 'send'));
   router.post('/verify', handle(verifyInput, 'verify'));
-  router.use((err, _req, res, next) => {
-    if (res.headersSent) return next(err);
-    if (err.status >= 400 && err.status < 500) return res.status(err.status).json(invalidInput);
-    res.status(503).json({ code: 'SERVICE_UNAVAILABLE', message: 'Geçici olarak hizmet verilemiyor.' });
-  });
+  router.use(authErrorHandler);
   return router;
 }
