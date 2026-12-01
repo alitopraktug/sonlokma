@@ -19,9 +19,21 @@ class AuthController extends AsyncNotifier<AppUser?> {
 
   /// Global state'i AsyncLoading yapmıyoruz: yapsaydık router splash'e atlar, login ekranı
   /// kaybolurdu. Yükleniyor/hata durumu ekranın kendi işi; hata [ApiError] olarak fırlatılır.
-  Future<void> login(String email, String password) async {
-    final user = await ref.read(authRepositoryProvider).login(email, password);
-    state = AsyncData(user);
+  Future<void> sendOtp(String phone) => ref.read(authRepositoryProvider).sendOtp(phone);
+
+  Future<void> verifyOtp({
+    required String phone,
+    required String code,
+    String? name,
+    bool? kvkkAccepted,
+  }) async {
+    final r = await ref.read(authRepositoryProvider).verifyOtp(
+          phone: phone,
+          code: code,
+          name: name,
+          kvkkAccepted: kvkkAccepted,
+        );
+    state = AsyncData(r.user);
   }
 
   Future<void> logout() async {

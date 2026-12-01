@@ -5,7 +5,7 @@ import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/core/utils/formatters.dart';
 import 'package:sonlokma/core/utils/poll.dart';
-import 'package:sonlokma/features/student/auth/presentation/validators.dart';
+import 'package:sonlokma/features/auth/presentation/phone_input.dart';
 
 DioException _response(int status, Object? body) {
   final req = RequestOptions(path: '/x');
@@ -85,16 +85,23 @@ void main() {
     });
   });
 
-  group('AuthValidators', () {
-    test('e-posta', () {
-      expect(AuthValidators.email(''), isNotNull);
-      expect(AuthValidators.email('ali@'), isNotNull);
-      expect(AuthValidators.email(' ali@example.com '), isNull);
+  group('PhoneInput', () {
+    test('farklı yazımlar E.164 olur', () {
+      for (final v in ['5321234567', '0532 123 45 67', '532-123-4567', '+90 532 123 45 67']) {
+        expect(PhoneInput.toE164(v), '+905321234567', reason: v);
+      }
     });
 
-    test('şifre en az 8 karakter', () {
-      expect(AuthValidators.password('1234567'), isNotNull);
-      expect(AuthValidators.password('12345678'), isNull);
+    test('geçersiz numaralar reddedilir', () {
+      for (final v in ['', '212 123 45 67', '53212345', 'abc']) {
+        expect(PhoneInput.toE164(v), isNull, reason: v);
+      }
+    });
+
+    test('maske ve kod', () {
+      expect(PhoneInput.mask('+905321234567'), '+90 ••• ••• 45 67');
+      expect(PhoneInput.isOtp('123456'), isTrue);
+      expect(PhoneInput.isOtp('12345'), isFalse);
     });
 
   });

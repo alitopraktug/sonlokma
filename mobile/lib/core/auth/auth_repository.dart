@@ -8,55 +8,69 @@ enum UserRole { CUSTOMER, BUSINESS, ADMIN } // ignore: constant_identifier_names
 class AppUser {
   const AppUser({
     required this.id,
-    required this.email,
+    this.phone = '',
     required this.name,
     required this.role,
+    this.email,
   });
 
   final String id;
-  final String email;
+
+  /// E.164 (ör. +905321234567).
+  final String phone;
   final String name;
   final UserRole role;
+  final String? email;
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String,
-        email: j['email'] as String,
-        name: j['name'] as String,
+        phone: (j['phone'] as String?) ?? '',
+        name: (j['name'] as String?) ?? '',
         role: UserRole.values.byName(j['role'] as String),
+        email: j['email'] as String?,
       );
 }
 
-/// Core'da çünkü Yusuf'un işletme modu da aynı oturumu kullanıyor.
-/// Kayıt/doğrulama ekranları features/student/auth altında, bu repo'yu çağırır.
+/// İlk girişte backend ad + KVKK onayı ister (`VALIDATION_ERROR`, kod harcanmaz).
+class OtpResult {
+  const OtpResult({required this.user, required this.isNewUser});
+  final AppUser user;
+  final bool isNewUser;
+}
+
+/// Core'da çünkü işletme modu da aynı oturumu kullanıyor (giriş tek noktadan, rol yönlendirir).
 class AuthRepository {
   AuthRepository(this._api, this._storage);
   final ApiClient _api;
   final TokenStorage _storage;
 
-  Future<AppUser> login(String email, String password) async {
+  /// POST /auth/otp/send — 204. 429 OTP_RATE_LIMITED → ApiError.
+  Future<void> sendOtp(String phone) =>
+      _api.post<dynamic>('/auth/otp/send', data: {'phone': phone}, skipAuth: true);
+
+  /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu.
+  Future<OtpResult> verifyOtp({
+    required String phone,
+    required String code,
+    String? name,
+    bool? kvkkAccepted,
+  }) async {
     final res = await _api.post<Map<String, dynamic>>(
-      '/auth/login',
-      data: {'email': email, 'password': password},
+      '/auth/otp/verify',
+      data: {
+        'phone': phone,
+        'code': code,
+        if (name != null) 'name': name,
+        if (kvkkAccepted != null) 'kvkkAccepted': kvkkAccepted,
+      },
       skipAuth: true,
     );
     await _storage.save(TokenPair.fromJson(res));
-    return AppUser.fromJson(res['user'] as Map<String, dynamic>);
+    return OtpResult(
+      user: AppUser.fromJson(res['user'] as Map<String, dynamic>),
+      isNewUser: res['isNewUser'] as bool? ?? false,
+    );
   }
-
-  Future<void> register({
-    required String email,
-    required String password,
-    required String name,
-    required UserRole role,
-  }) =>
-      _api.post<dynamic>(
-        '/auth/register',
-        data: {'email': email, 'password': password, 'name': name, 'role': role.name},
-        skipAuth: true,
-      );
-
-  Future<void> verifyEmail(String token) =>
-      _api.post<dynamic>('/auth/verify-email', data: {'token': token}, skipAuth: true);
 
   /// Uygulama açılışında oturum var mı? Token yoksa ağa gitmeden null döner.
   Future<AppUser?> restoreSession() async {
