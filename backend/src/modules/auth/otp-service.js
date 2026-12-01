@@ -1,6 +1,6 @@
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { SignJWT } from 'jose';
+import { issueTokens } from './session-service.js';
 
 const minute = 60_000;
 const userFields = { id: true, name: true, email: true, phone: true, role: true,
@@ -66,15 +66,8 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, clock = Da
         user = await tx.user.update({ where: { id: user.id }, data: { phoneVerified: true }, select: userFields });
       }
       await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '', failures: 0, lockedUntil: null } });
-      const issuedAt = Math.floor(now / 1000);
-      const accessToken = await new SignJWT({ role: user.role }).setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-        .setSubject(user.id).setIssuedAt(issuedAt).setExpirationTime(issuedAt + 15 * 60)
-        .setIssuer('sonlokma').setAudience('sonlokma-api').sign(Buffer.from(jwtSecret));
-      const refreshToken = randomBytes(32).toString('base64url');
-      await tx.refreshSession.create({ data: { userId: user.id,
-        digest: createHash('sha256').update(refreshToken).digest('hex'),
-        expiresAt: new Date(now + 30 * 24 * 60 * minute) } });
-      return { status: 200, body: { accessToken, refreshToken, user, isNewUser } };
+      const tokens = await issueTokens(tx, user, jwtSecret, now);
+      return { status: 200, body: { ...tokens, user, isNewUser } };
     });
   }
   return { send, verify };
