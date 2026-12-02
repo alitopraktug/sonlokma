@@ -44,7 +44,7 @@ Harita benchmark'ı (sunum): bkz. [PERF.md](PERF.md). Kontrat taslağı: `../api
 | `network/auth_interceptor.dart` | Bearer ekler; 401'de **tek** refresh (QueuedInterceptor) |
 | `network/api_error.dart` | Kontrat hata kodları + Türkçe mesajlar |
 | `auth/` | Token saklama (secure storage), login/register, oturum durumu |
-| `router/app_router.dart` | Role göre yönlendirme: STUDENT → alt menülü kabuk, BUSINESS → `/business` |
+| `router/app_router.dart` | Role göre yönlendirme: CUSTOMER → alt menülü kabuk, BUSINESS → `/business` |
 | `notifications/push_service.dart` | FCM token kaydı, bildirime tıklayınca ekrana yönlendirme |
 | `notifications/push_events.dart` | Ön plandaki bildirimleri feature'lara taşıyan olay akışı (core feature'ları import etmez) |
 | `network/request_metrics.dart` | Yol başına istek sayacı (harita benchmark'ı) |

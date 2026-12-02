@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sonlokma/core/notifications/push_service.dart';
 import 'package:sonlokma/core/router/app_router.dart';
-import 'package:sonlokma/features/student/orders/presentation/qr_controller.dart';
+import 'package:sonlokma/features/customer/orders/presentation/qr_controller.dart';
 
 void main() {
   group('qrRefreshDelay', () {

@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sonlokma/features/student/discover/domain/geo_point.dart';
-import 'package:sonlokma/features/student/discover/data/nearby_package_dto.dart';
-import 'package:sonlokma/features/student/discover/domain/nearby_package.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/discover_filter_provider.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/location_provider.dart';
-import 'package:sonlokma/features/student/orders/data/order_dto.dart';
-import 'package:sonlokma/features/student/orders/domain/order.dart';
-import 'package:sonlokma/features/student/package_detail/data/package_detail_dto.dart';
-import 'package:sonlokma/features/student/profile/domain/profile.dart';
+import 'package:sonlokma/features/customer/discover/domain/geo_point.dart';
+import 'package:sonlokma/features/customer/discover/data/nearby_package_dto.dart';
+import 'package:sonlokma/features/customer/discover/domain/nearby_package.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/discover_filter_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/location_provider.dart';
+import 'package:sonlokma/features/customer/orders/data/order_dto.dart';
+import 'package:sonlokma/features/customer/orders/domain/order.dart';
+import 'package:sonlokma/features/customer/package_detail/data/package_detail_dto.dart';
+import 'package:sonlokma/features/customer/profile/domain/profile.dart';
 
 Map<String, dynamic> detailJson({String status = 'ACTIVE', int available = 3}) => {
       'id': 'p1',

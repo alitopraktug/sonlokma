@@ -5,12 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
-import 'package:sonlokma/features/student/discover/data/discover_repository_impl.dart';
-import 'package:sonlokma/features/student/discover/domain/discover_repository.dart';
-import 'package:sonlokma/features/student/discover/domain/geo_point.dart';
-import 'package:sonlokma/features/student/discover/domain/nearby_package.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/location_provider.dart';
-import 'package:sonlokma/features/student/discover/presentation/widgets/package_list_view.dart';
+import 'package:sonlokma/features/customer/discover/data/discover_repository_impl.dart';
+import 'package:sonlokma/features/customer/discover/domain/discover_repository.dart';
+import 'package:sonlokma/features/customer/discover/domain/geo_point.dart';
+import 'package:sonlokma/features/customer/discover/domain/nearby_package.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/location_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/widgets/package_list_view.dart';
 
 /// İlk istek, test [release] diyene kadar bekler → yükleniyor durumunu görebiliriz.
 class SlowDiscover implements DiscoverRepository {

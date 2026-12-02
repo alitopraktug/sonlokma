@@ -6,13 +6,13 @@ import 'package:go_router/go_router.dart';
 import '../../features/business/navigation/business_routes.dart';
 import '../../features/auth/presentation/otp_screen.dart';
 import '../../features/auth/presentation/phone_screen.dart';
-import '../../features/student/checkout/presentation/checkout_screen.dart';
-import '../../features/student/discover/presentation/discover_screen.dart';
-import '../../features/student/orders/presentation/order_detail_screen.dart';
-import '../../features/student/orders/presentation/orders_screen.dart';
-import '../../features/student/orders/presentation/qr_screen.dart';
-import '../../features/student/package_detail/presentation/package_detail_screen.dart';
-import '../../features/student/profile/presentation/profile_screen.dart';
+import '../../features/customer/checkout/presentation/checkout_screen.dart';
+import '../../features/customer/discover/presentation/discover_screen.dart';
+import '../../features/customer/orders/presentation/order_detail_screen.dart';
+import '../../features/customer/orders/presentation/orders_screen.dart';
+import '../../features/customer/orders/presentation/qr_screen.dart';
+import '../../features/customer/package_detail/presentation/package_detail_screen.dart';
+import '../../features/customer/profile/presentation/profile_screen.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_repository.dart';
 
@@ -92,7 +92,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (_, __, shell) => _StudentShell(shell),
+        builder: (_, __, shell) => _CustomerShell(shell),
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(
@@ -128,8 +128,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _StudentShell extends StatelessWidget {
-  const _StudentShell(this.shell);
+class _CustomerShell extends StatelessWidget {
+  const _CustomerShell(this.shell);
   final StatefulNavigationShell shell;
 
   @override

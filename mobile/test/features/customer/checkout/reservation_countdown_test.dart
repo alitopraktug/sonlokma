@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sonlokma/features/student/checkout/presentation/reservation_countdown.dart';
+import 'package:sonlokma/features/customer/checkout/presentation/reservation_countdown.dart';
 
 void main() {
   testWidgets('mm:ss gösterir ve 0\'da bir kez onExpired çağırır', (t) async {

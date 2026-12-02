@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:sonlokma/features/student/checkout/presentation/checkout_controller.dart';
-import 'package:sonlokma/features/student/checkout/presentation/payment_webview_screen.dart';
-import 'package:sonlokma/features/student/orders/data/orders_repository_impl.dart';
-import 'package:sonlokma/features/student/orders/domain/order.dart';
-import 'package:sonlokma/features/student/orders/presentation/resume_payment_button.dart';
+import 'package:sonlokma/features/customer/checkout/presentation/checkout_controller.dart';
+import 'package:sonlokma/features/customer/checkout/presentation/payment_webview_screen.dart';
+import 'package:sonlokma/features/customer/orders/data/orders_repository_impl.dart';
+import 'package:sonlokma/features/customer/orders/domain/order.dart';
+import 'package:sonlokma/features/customer/orders/presentation/resume_payment_button.dart';
 
 class MockOrdersRepository extends Mock implements OrdersRepository {}
 
