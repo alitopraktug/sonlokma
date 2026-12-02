@@ -31,12 +31,14 @@ void main() {
         child: MaterialApp(home: home),
       ));
 
-  When<Future<OtpResult>> verifyCall({String? name, bool? kvkk}) => when(() => repo.verifyOtp(
-        phone: _phone,
-        code: '123456',
-        name: name,
-        kvkkAccepted: kvkk,
-      ));
+  When<Future<OtpResult>> verifyCall({String? name, bool? kvkk, UserRole? role}) =>
+      when(() => repo.verifyOtp(
+            phone: _phone,
+            code: '123456',
+            name: name,
+            kvkkAccepted: kvkk,
+            role: role,
+          ));
 
   testWidgets('geçersiz numarada SMS gönderilmez', (t) async {
     await pump(t, const PhoneScreen());
@@ -78,7 +80,7 @@ void main() {
 
   testWidgets('yeni kullanıcıda ad + KVKK istenir, aynı kodla tamamlanır', (t) async {
     verifyCall().thenThrow(const ApiError(code: ApiErrorCode.validationError, statusCode: 400));
-    verifyCall(name: 'Ayşe', kvkk: true)
+    verifyCall(name: 'Ayşe', kvkk: true, role: UserRole.CUSTOMER)
         .thenAnswer((_) async => const OtpResult(user: _user, isNewUser: true));
     await pump(t, const OtpScreen(phone: _phone));
     await t.enterText(find.byKey(const Key('otp_input')), '123456');
@@ -94,9 +96,33 @@ void main() {
     await t.tap(find.byKey(const Key('otp_kvkk')));
     await t.tap(find.byKey(const Key('otp_submit')));
     await t.pump();
-    verify(() => repo.verifyOtp(phone: _phone, code: '123456', name: 'Ayşe', kvkkAccepted: true))
-        .called(1);
+    verify(() => repo.verifyOtp(
+        phone: _phone,
+        code: '123456',
+        name: 'Ayşe',
+        kvkkAccepted: true,
+        role: UserRole.CUSTOMER)).called(1);
     expect(container.read(authControllerProvider).valueOrNull, isNotNull);
+  });
+
+  testWidgets('yeni kullanıcı İşletmeyim seçerse BUSINESS olarak kaydolur', (t) async {
+    const biz = AppUser(id: 'b1', phone: _phone, name: 'Fırın', role: UserRole.BUSINESS);
+    verifyCall().thenThrow(const ApiError(code: ApiErrorCode.validationError, statusCode: 400));
+    verifyCall(name: 'Fırın', kvkk: true, role: UserRole.BUSINESS)
+        .thenAnswer((_) async => const OtpResult(user: biz, isNewUser: true));
+    await pump(t, const OtpScreen(phone: _phone));
+    await t.enterText(find.byKey(const Key('otp_input')), '123456');
+    await t.tap(find.byKey(const Key('otp_submit')));
+    await t.pump();
+
+    await t.enterText(find.byKey(const Key('otp_name')), 'Fırın');
+    await t.tap(find.byKey(const Key('otp_role_business')));
+    await t.pump();
+    expect(find.textContaining('başvurun onaylanınca'), findsOneWidget);
+    await t.tap(find.byKey(const Key('otp_kvkk')));
+    await t.tap(find.byKey(const Key('otp_submit')));
+    await t.pump();
+    expect(container.read(authControllerProvider).valueOrNull?.role, UserRole.BUSINESS);
   });
 
   testWidgets('hatalı kodda mesaj gösterilir, yeniden gönderim 60 sn kilitli', (t) async {

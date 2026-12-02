@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_controller.dart';
+import '../../../core/auth/auth_repository.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_tokens.dart';
 import 'phone_input.dart';
@@ -30,6 +31,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   bool _loading = false;
   bool _needsProfile = false;
   bool _kvkk = false;
+  UserRole _role = UserRole.CUSTOMER;
   String? _error;
   late int _resendLeft = widget.resendAfter.inSeconds;
   Timer? _timer;
@@ -74,6 +76,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             code: _code.text,
             name: _needsProfile ? _name.text.trim() : null,
             kvkkAccepted: _needsProfile ? true : null,
+            role: _needsProfile ? _role : null,
           );
     } on ApiError catch (e) {
       if (!mounted) return;
@@ -150,6 +153,28 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     decoration: const InputDecoration(labelText: 'Adın'),
                     validator: PhoneInput.validateName,
                   ),
+                  const SizedBox(height: AppSizes.space2),
+                  SegmentedButton<UserRole>(
+                    key: const Key('otp_role'),
+                    segments: const [
+                      ButtonSegment(
+                          value: UserRole.CUSTOMER,
+                          icon: Icon(Icons.shopping_bag_outlined),
+                          label: Text('Müşteriyim', key: Key('otp_role_customer'))),
+                      ButtonSegment(
+                          value: UserRole.BUSINESS,
+                          icon: Icon(Icons.storefront_outlined),
+                          label: Text('İşletmeyim', key: Key('otp_role_business'))),
+                    ],
+                    selected: {_role},
+                    onSelectionChanged:
+                        _loading ? null : (s) => setState(() => _role = s.first),
+                  ),
+                  if (_role == UserRole.BUSINESS) ...[
+                    const SizedBox(height: AppSizes.space1),
+                    Text('İşletme hesabın, başvurun onaylanınca satışa açılır.',
+                        style: t.textTheme.bodySmall),
+                  ],
                   const SizedBox(height: AppSizes.space1),
                   CheckboxListTile(
                     key: const Key('otp_kvkk'),

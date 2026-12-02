@@ -26,12 +26,14 @@ class AuthController extends AsyncNotifier<AppUser?> {
     required String code,
     String? name,
     bool? kvkkAccepted,
+    UserRole? role,
   }) async {
     final r = await ref.read(authRepositoryProvider).verifyOtp(
           phone: phone,
           code: code,
           name: name,
           kvkkAccepted: kvkkAccepted,
+          role: role,
         );
     state = AsyncData(r.user);
   }

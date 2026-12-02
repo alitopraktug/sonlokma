@@ -48,12 +48,14 @@ class AuthRepository {
   Future<void> sendOtp(String phone) =>
       _api.post<dynamic>('/auth/otp/send', data: {'phone': phone}, skipAuth: true);
 
-  /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu.
+  /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu; [role] yalnız
+  /// ilk kayıtta dikkate alınır (CUSTOMER veya BUSINESS, varsayılan CUSTOMER).
   Future<OtpResult> verifyOtp({
     required String phone,
     required String code,
     String? name,
     bool? kvkkAccepted,
+    UserRole? role,
   }) async {
     final res = await _api.post<Map<String, dynamic>>(
       '/auth/otp/verify',
@@ -62,6 +64,7 @@ class AuthRepository {
         'code': code,
         if (name != null) 'name': name,
         if (kvkkAccepted != null) 'kvkkAccepted': kvkkAccepted,
+        if (role != null) 'role': role.name,
       },
       skipAuth: true,
     );
