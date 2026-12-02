@@ -9,9 +9,12 @@ import 'package:sonlokma/features/business/navigation/business_routes.dart';
 void main() {
   Future<void> tapFormAction(WidgetTester tester, String label) async {
     final action = find.text(label);
-    await tester.ensureVisible(action);
+    // Finish any caret-driven scroll before positioning the action.
+    FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(action);
+    await Scrollable.ensureVisible(tester.element(action), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(action.hitTestable());
     await tester.pumpAndSettle();
   }
 
