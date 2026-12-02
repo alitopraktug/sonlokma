@@ -6,21 +6,21 @@ import 'package:mocktail/mocktail.dart';
 import 'package:sonlokma/core/auth/auth_repository.dart';
 import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
-import 'package:sonlokma/features/student/checkout/presentation/checkout_controller.dart';
-import 'package:sonlokma/features/student/checkout/presentation/checkout_screen.dart';
-import 'package:sonlokma/features/student/discover/data/discover_repository_impl.dart';
-import 'package:sonlokma/features/student/discover/domain/discover_repository.dart';
-import 'package:sonlokma/features/student/discover/domain/geo_point.dart';
-import 'package:sonlokma/features/student/discover/domain/nearby_package.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/location_provider.dart';
-import 'package:sonlokma/features/student/discover/presentation/widgets/package_list_view.dart';
-import 'package:sonlokma/features/student/orders/data/orders_repository_impl.dart';
-import 'package:sonlokma/features/student/orders/domain/order.dart';
-import 'package:sonlokma/features/student/package_detail/data/package_detail_repository_impl.dart';
-import 'package:sonlokma/features/student/package_detail/domain/package_detail.dart';
-import 'package:sonlokma/features/student/profile/data/profile_repository_impl.dart';
-import 'package:sonlokma/features/student/profile/domain/profile.dart';
-import 'package:sonlokma/features/student/profile/presentation/profile_screen.dart';
+import 'package:sonlokma/features/customer/checkout/presentation/checkout_controller.dart';
+import 'package:sonlokma/features/customer/checkout/presentation/checkout_screen.dart';
+import 'package:sonlokma/features/customer/discover/data/discover_repository_impl.dart';
+import 'package:sonlokma/features/customer/discover/domain/discover_repository.dart';
+import 'package:sonlokma/features/customer/discover/domain/geo_point.dart';
+import 'package:sonlokma/features/customer/discover/domain/nearby_package.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/location_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/widgets/package_list_view.dart';
+import 'package:sonlokma/features/customer/orders/data/orders_repository_impl.dart';
+import 'package:sonlokma/features/customer/orders/domain/order.dart';
+import 'package:sonlokma/features/customer/package_detail/data/package_detail_repository_impl.dart';
+import 'package:sonlokma/features/customer/package_detail/domain/package_detail.dart';
+import 'package:sonlokma/features/customer/profile/data/profile_repository_impl.dart';
+import 'package:sonlokma/features/customer/profile/domain/profile.dart';
+import 'package:sonlokma/features/customer/profile/presentation/profile_screen.dart';
 
 class MockDiscover extends Mock implements DiscoverRepository {}
 

@@ -4,13 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/core/utils/debouncer.dart';
-import 'package:sonlokma/features/student/discover/data/discover_repository_impl.dart';
-import 'package:sonlokma/features/student/discover/domain/discover_repository.dart';
-import 'package:sonlokma/features/student/discover/domain/geo_point.dart';
-import 'package:sonlokma/features/student/discover/domain/nearby_package.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/discover_filter_provider.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/location_provider.dart';
-import 'package:sonlokma/features/student/discover/presentation/providers/nearby_provider.dart';
+import 'package:sonlokma/features/customer/discover/data/discover_repository_impl.dart';
+import 'package:sonlokma/features/customer/discover/domain/discover_repository.dart';
+import 'package:sonlokma/features/customer/discover/domain/geo_point.dart';
+import 'package:sonlokma/features/customer/discover/domain/nearby_package.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/discover_filter_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/location_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/nearby_provider.dart';
 
 NearbyPackage pkg(String id) => NearbyPackage(
       id: id,
