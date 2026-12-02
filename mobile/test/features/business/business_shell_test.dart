@@ -25,15 +25,75 @@ void main() {
     return router;
   }
 
-  testWidgets('dashboard has no fake data and creation is disabled', (tester) async {
-    await mount(tester);
+  testWidgets('dashboard opens the package form without fake data', (tester) async {
+    final router = await mount(tester);
     expect(find.text('Paket bilgileri henüz kullanılabilir değil'), findsOneWidget);
     final button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Paket oluştur'),
     );
-    expect(button.onPressed, isNull);
+    expect(button.onPressed, isNotNull);
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
     expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, AppPalette.light.cream);
+    await tester.tap(find.text('Paket oluştur'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, businessPackageCreatePath);
+    expect(find.text('Paket başlığı'), findsOneWidget);
+  });
+
+  testWidgets('required fields block progression', (tester) async {
+    await mount(tester, location: businessPackageCreatePath);
+    await tester.ensureVisible(find.text('Alerjenleri seç'));
+    await tester.tap(find.text('Alerjenleri seç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paket başlığını gir.'), findsOneWidget);
+    expect(find.text('Kategori seç.'), findsOneWidget);
+  });
+
+  testWidgets('keeps the draft across steps and business tabs', (tester) async {
+    await mount(tester, location: businessPackageCreatePath);
+    await tester.enterText(find.byType(TextFormField).first, 'Sürpriz paket');
+    await tester.tap(find.text('Fırın'));
+    await tester.ensureVisible(find.text('Alerjenleri seç'));
+    await tester.tap(find.text('Alerjenleri seç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gluten'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Siparişler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Paketler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Paketler'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 alerjen seçili'), findsOneWidget);
+    await tester.ensureVisible(find.text('İçeriğe dön'));
+    await tester.tap(find.text('İçeriğe dön'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sürpriz paket'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Fırın')).selected, isTrue);
+  });
+
+  testWidgets('reports invalid price, stock and missing pickup window', (tester) async {
+    await mount(tester, location: businessPackageCreatePath);
+    await tester.enterText(find.byType(TextFormField).first, 'Sürpriz paket');
+    await tester.tap(find.text('Fırın'));
+    await tester.ensureVisible(find.text('Alerjenleri seç'));
+    await tester.tap(find.text('Alerjenleri seç'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Fiyat ve teslime geç'));
+    await tester.tap(find.text('Fiyat ve teslime geç'));
+    await tester.pumpAndSettle();
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '100');
+    await tester.enterText(fields.at(1), '110');
+    await tester.enterText(fields.at(2), '1,5');
+    await tester.ensureVisible(find.text('Bilgileri kontrol et'));
+    await tester.tap(find.text('Bilgileri kontrol et'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Satış fiyatı normal fiyattan düşük olmalı.'), findsOneWidget);
+    expect(find.text('En az 1 olan geçerli bir tam sayı gir.'), findsOneWidget);
+    expect(find.text('Teslim tarihini, başlangıç ve bitiş saatlerini seç.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('navigation changes route and selected tab', (tester) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../navigation/business_destination.dart';
@@ -56,10 +57,12 @@ class BusinessShell extends StatelessWidget {
         ),
         child: NavigationBar(
           selectedIndex: shell.currentIndex,
-          onDestinationSelected: (index) => shell.goBranch(
-            index,
-            initialLocation: index == shell.currentIndex,
-          ),
+          onDestinationSelected: (index) {
+            final reselected = index == shell.currentIndex;
+            final path = GoRouter.of(context).routeInformationProvider.value.uri.path;
+            if (reselected && path == businessPackageCreatePath) return;
+            shell.goBranch(index, initialLocation: reselected);
+          },
           destinations: [
             for (final destination in BusinessDestination.values)
               NavigationDestination(
