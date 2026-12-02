@@ -26,6 +26,10 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
             routes: destination == BusinessDestination.packages
                 ? [
                     GoRoute(
+                      path: businessPackageCreateSegment,
+                      builder: (_, __) => const PackageFormScreen(),
+                    ),
+                    GoRoute(
                       path: 'suspended',
                       builder: (_, __) =>
                           const BusinessPendingScreen(
