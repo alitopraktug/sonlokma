@@ -7,6 +7,14 @@ import 'package:sonlokma/features/business/navigation/business_destination.dart'
 import 'package:sonlokma/features/business/navigation/business_routes.dart';
 
 void main() {
+  Future<void> tapFormAction(WidgetTester tester, String label) async {
+    final action = find.text(label);
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+  }
+
   Future<GoRouter> mount(
     WidgetTester tester, {
     String location = '/business',
@@ -42,9 +50,7 @@ void main() {
 
   testWidgets('required fields block progression', (tester) async {
     await mount(tester, location: businessPackageCreatePath);
-    await tester.ensureVisible(find.text('Alerjenleri seç'));
-    await tester.tap(find.text('Alerjenleri seç'));
-    await tester.pumpAndSettle();
+    await tapFormAction(tester, 'Alerjenleri seç');
     expect(find.text('Paket başlığını gir.'), findsOneWidget);
     expect(find.text('Kategori seç.'), findsOneWidget);
   });
@@ -53,9 +59,7 @@ void main() {
     await mount(tester, location: businessPackageCreatePath);
     await tester.enterText(find.byType(TextFormField).first, 'Sürpriz paket');
     await tester.tap(find.text('Fırın'));
-    await tester.ensureVisible(find.text('Alerjenleri seç'));
-    await tester.tap(find.text('Alerjenleri seç'));
-    await tester.pumpAndSettle();
+    await tapFormAction(tester, 'Alerjenleri seç');
     await tester.tap(find.text('Gluten'));
     await tester.tap(find.widgetWithText(NavigationDestination, 'Siparişler'));
     await tester.pumpAndSettle();
@@ -64,9 +68,7 @@ void main() {
     await tester.tap(find.widgetWithText(NavigationDestination, 'Paketler'));
     await tester.pumpAndSettle();
     expect(find.text('1 alerjen seçili'), findsOneWidget);
-    await tester.ensureVisible(find.text('İçeriğe dön'));
-    await tester.tap(find.text('İçeriğe dön'));
-    await tester.pumpAndSettle();
+    await tapFormAction(tester, 'İçeriğe dön');
     expect(find.text('Sürpriz paket'), findsOneWidget);
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Fırın')).selected, isTrue);
   });
@@ -75,20 +77,14 @@ void main() {
     await mount(tester, location: businessPackageCreatePath);
     await tester.enterText(find.byType(TextFormField).first, 'Sürpriz paket');
     await tester.tap(find.text('Fırın'));
-    await tester.ensureVisible(find.text('Alerjenleri seç'));
-    await tester.tap(find.text('Alerjenleri seç'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Fiyat ve teslime geç'));
-    await tester.tap(find.text('Fiyat ve teslime geç'));
-    await tester.pumpAndSettle();
+    await tapFormAction(tester, 'Alerjenleri seç');
+    await tapFormAction(tester, 'Fiyat ve teslime geç');
 
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '100');
     await tester.enterText(fields.at(1), '110');
     await tester.enterText(fields.at(2), '1,5');
-    await tester.ensureVisible(find.text('Bilgileri kontrol et'));
-    await tester.tap(find.text('Bilgileri kontrol et'));
-    await tester.pumpAndSettle();
+    await tapFormAction(tester, 'Bilgileri kontrol et');
 
     expect(find.text('Satış fiyatı normal fiyattan düşük olmalı.'), findsOneWidget);
     expect(find.text('En az 1 olan geçerli bir tam sayı gir.'), findsOneWidget);
