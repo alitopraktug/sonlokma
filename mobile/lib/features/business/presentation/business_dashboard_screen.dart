@@ -18,7 +18,10 @@ class BusinessDashboardScreen extends StatelessWidget {
         message: 'Paket listesi backend entegrasyonu tamamlandığında gösterilecek.',
       ),
       const SizedBox(height: AppSizes.space2),
-      const BusinessAction(label: 'Paket oluştur'),
+      BusinessAction(
+        label: 'Paket oluştur',
+        onPressed: () => context.go(businessPackageCreatePath),
+      ),
       const SizedBox(height: AppSizes.space1),
       BusinessAction(
         label: 'Askı havuzunu aç',

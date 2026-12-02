@@ -12,3 +12,6 @@ enum BusinessDestination {
 }
 
 const businessSuspendedPath = '/business/suspended';
+
+const businessPackageCreateSegment = 'packages/new';
+const businessPackageCreatePath = '/business/$businessPackageCreateSegment';

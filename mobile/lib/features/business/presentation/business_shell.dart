@@ -56,10 +56,12 @@ class BusinessShell extends StatelessWidget {
         ),
         child: NavigationBar(
           selectedIndex: shell.currentIndex,
-          onDestinationSelected: (index) => shell.goBranch(
-            index,
-            initialLocation: index == shell.currentIndex,
-          ),
+          onDestinationSelected: (index) {
+            final reselected = index == shell.currentIndex;
+            final path = GoRouter.of(context).routeInformationProvider.value.uri.path;
+            if (reselected && path == businessPackageCreatePath) return;
+            shell.goBranch(index, initialLocation: reselected);
+          },
           destinations: [
             for (final destination in BusinessDestination.values)
               NavigationDestination(

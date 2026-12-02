@@ -20,8 +20,9 @@ void main() {
     final paths = [
       ...BusinessDestination.values.map((d) => d.path),
       businessSuspendedPath,
+      businessPackageCreatePath,
     ];
-    expect(paths.toSet(), hasLength(5));
+    expect(paths.toSet(), hasLength(6));
     for (final path in paths) {
       expect(authRedirect(AsyncData(user(UserRole.BUSINESS)), path), isNull);
       expect(authRedirect(AsyncData(user(UserRole.CUSTOMER)), path), Routes.home);

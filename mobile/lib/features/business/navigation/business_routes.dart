@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../package_form/presentation/package_form_screen.dart';
 import '../presentation/business_dashboard_screen.dart';
 import '../presentation/business_shell.dart';
 import 'business_destination.dart';
@@ -24,6 +25,10 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
             },
             routes: destination == BusinessDestination.packages
                 ? [
+                    GoRoute(
+                      path: businessPackageCreateSegment,
+                      builder: (_, __) => const PackageFormScreen(),
+                    ),
                     GoRoute(
                       path: 'suspended',
                       builder: (_, __) =>
