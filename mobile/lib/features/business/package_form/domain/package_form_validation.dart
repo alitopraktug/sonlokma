@@ -51,6 +51,8 @@ abstract final class PackageFormValidation {
   static bool isPickupWindowValid(DateTime start, DateTime end) =>
       end.isAfter(start);
 
+  static bool isPickupEndFuture(DateTime end, DateTime now) => end.isAfter(now);
+
   static String? photoUrlError(String value) {
     final text = value.trim();
     if (text.isEmpty) return null;

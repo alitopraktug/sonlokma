@@ -2,6 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sonlokma/features/business/package_form/domain/package_form_validation.dart';
 
 void main() {
+  test('pickup must end strictly after now', () {
+    final start = DateTime.utc(2026, 12, 3, 15);
+    final now = DateTime.utc(2026, 12, 3, 16);
+    expect(PackageFormValidation.isPickupEndFuture(now, now), isFalse);
+    expect(PackageFormValidation.isPickupEndFuture(start, now), isFalse);
+    expect(
+      PackageFormValidation.isPickupEndFuture(
+        now.add(const Duration(minutes: 1)),
+        now,
+      ),
+      isTrue,
+    );
+  });
+
+  test('zero sale price remains allowed when original is positive', () {
+    expect(PackageFormValidation.salePriceError('0', '10'), isNull);
+  });
+
   test('parses lira as integer kuruş without rounding', () {
     expect(PackageFormValidation.parseKurus('89,90'), 8990);
     expect(PackageFormValidation.parseKurus(' 89.9 '), 8990);

@@ -87,12 +87,50 @@ void main() {
     await tester.enterText(fields.at(0), '100');
     await tester.enterText(fields.at(1), '110');
     await tester.enterText(fields.at(2), '1,5');
-    await tapFormAction(tester, 'Bilgileri kontrol et');
+    await tapFormAction(tester, 'Önizle');
 
     expect(find.text('Satış fiyatı normal fiyattan düşük olmalı.'), findsOneWidget);
     expect(find.text('En az 1 olan geçerli bir tam sayı gir.'), findsOneWidget);
     expect(find.text('Teslim tarihini, başlangıç ve bitiş saatlerini seç.'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('opens preview and returns to the same draft', (tester) async {
+    await mount(tester, location: businessPackageCreatePath);
+    await tester.enterText(find.byType(TextFormField).first, 'Düzenlenebilir paket');
+    await tester.tap(find.text('Fırın'));
+    await tapFormAction(tester, 'Alerjenleri seç');
+    await tapFormAction(tester, 'Fiyat ve teslime geç');
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), '100');
+    await tester.enterText(fields.at(1), '75');
+    await tester.enterText(fields.at(2), '3');
+
+    await tapFormAction(tester, 'Tarih seç');
+    await tester.tap(find.byTooltip('Next month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < 2; i++) {
+      final button = find.text('Saat seç').first;
+      await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(button.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    await tapFormAction(tester, 'Önizle');
+    expect(find.text('Düzenlenebilir paket'), findsOneWidget);
+    expect(find.textContaining('%25 indirim'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Düzenle'), 200);
+    await tapFormAction(tester, 'Düzenle');
+    expect(find.text('Fiyat ve teslim'), findsOneWidget);
+    expect(find.text('75'), findsOneWidget);
+    expect(find.text('18:00'), findsOneWidget);
   });
 
   testWidgets('navigation changes route and selected tab', (tester) async {
