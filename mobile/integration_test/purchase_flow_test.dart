@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:sonlokma/features/customer/discover/domain/neighborhood.dart';
 import 'package:sonlokma/core/auth/auth_repository.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/core/notifications/push_service.dart';
@@ -47,6 +48,9 @@ final _pickupEnd = _now.add(const Duration(hours: 2));
 const _title = 'Akşam Sürpriz Paketi';
 
 class FakeDiscover implements DiscoverRepository {
+  @override
+  Future<List<Neighborhood>> neighborhoods(String q) async => const [];
+
   @override
   Future<CursorPage<NearbyPackage>> nearby(NearbyQuery q) async => CursorPage(items: [
         NearbyPackage(

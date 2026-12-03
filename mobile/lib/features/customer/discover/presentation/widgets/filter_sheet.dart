@@ -53,17 +53,20 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                   onSelected: (_) => _set(_copy(category: c)),
                 ),
             ]),
-            const SizedBox(height: 16),
-            Text('Mesafe', style: t.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            SegmentedButton<int>(
-              segments: [
-                for (final km in DiscoverFilter.radiusOptionsKm)
-                  ButtonSegment(value: km, label: Text('$km km')),
-              ],
-              selected: {_draft.radiusKm},
-              onSelectionChanged: (s) => _set(_copy(radiusKm: s.first)),
-            ),
+            // Mahalle seçiliyken arama mahalle sınırıyla yapılır, mesafe anlamsız.
+            if (_draft.neighborhood == null) ...[
+              const SizedBox(height: 16),
+              Text('Mesafe', style: t.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              SegmentedButton<int>(
+                segments: [
+                  for (final km in DiscoverFilter.radiusOptionsKm)
+                    ButtonSegment(value: km, label: Text('$km km')),
+                ],
+                selected: {_draft.radiusKm},
+                onSelectionChanged: (s) => _set(_copy(radiusKm: s.first)),
+              ),
+            ],
             const SizedBox(height: 16),
             Text('En fazla fiyat', style: t.textTheme.titleSmall),
             Wrap(spacing: 8, children: [
@@ -102,10 +105,18 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                 if (picked != null) _set(_copy(pickupAfter: picked));
               },
             ),
+            SwitchListTile(
+              key: const Key('filter_suspended_only'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Askıda paketi olanlar'),
+              subtitle: const Text('Yalnız askıdan paket alınabilen işletmeler'),
+              value: _draft.suspendedOnly,
+              onChanged: (v) => _set(_copy(suspendedOnly: v)),
+            ),
             const SizedBox(height: 16),
             Row(children: [
               TextButton(
-                onPressed: () => _set(const DiscoverFilter()),
+                onPressed: () => _set(DiscoverFilter(neighborhood: _draft.neighborhood)),
                 child: const Text('Temizle'),
               ),
               const Spacer(),
@@ -124,18 +135,20 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
     );
   }
 
-  static const _keep = Object();
   DiscoverFilter _copy({
     Object? category = _keep,
     int? radiusKm,
     Object? maxPrice = _keep,
     Object? pickupAfter = _keep,
+    bool? suspendedOnly,
   }) =>
-      DiscoverFilter(
-        category: identical(category, _keep) ? _draft.category : category as BusinessCategory?,
-        radiusKm: radiusKm ?? _draft.radiusKm,
-        maxPrice: identical(maxPrice, _keep) ? _draft.maxPrice : maxPrice as int?,
-        pickupAfter:
-            identical(pickupAfter, _keep) ? _draft.pickupAfter : pickupAfter as TimeOfDay?,
+      _draft.copyWith(
+        category: category,
+        radiusKm: radiusKm,
+        maxPrice: maxPrice,
+        pickupAfter: pickupAfter,
+        suspendedOnly: suspendedOnly,
       );
+
+  static const _keep = Object();
 }

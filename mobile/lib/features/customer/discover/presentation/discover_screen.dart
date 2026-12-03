@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'providers/discover_filter_provider.dart';
 import 'providers/location_provider.dart';
 import 'widgets/filter_sheet.dart';
+import 'widgets/neighborhood_sheet.dart';
 import 'widgets/package_list_view.dart';
 import 'widgets/package_map_view.dart';
 
@@ -53,6 +54,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
   Widget build(BuildContext context) {
     final filterCount = ref.watch(discoverFilterProvider.select((f) => f.activeCount));
     final issue = ref.watch(userLocationProvider).valueOrNull?.issue;
+    final neighborhood = ref.watch(discoverFilterProvider.select((f) => f.neighborhood));
 
     return Scaffold(
       appBar: AppBar(
@@ -79,7 +81,25 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
       ),
       body: Column(
         children: [
-          if (issue != null && !_bannerDismissed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                key: const Key('neighborhood_chip'),
+                avatar: Icon(neighborhood == null ? Icons.my_location : Icons.place_outlined),
+                label: Text(neighborhood?.label ?? 'Konumum'),
+                tooltip: 'Mahalle seç',
+                onPressed: () => NeighborhoodSheet.show(context),
+                onDeleted: neighborhood == null
+                    ? null
+                    : () => ref.read(discoverFilterProvider.notifier).setNeighborhood(null),
+                deleteButtonTooltipMessage: 'Konumuma dön',
+              ),
+            ),
+          ),
+          // Mahalle seçen kullanıcıya konum uyarısı gösterilmez: zaten konumsuz çalışıyor.
+          if (issue != null && neighborhood == null && !_bannerDismissed)
             Builder(builder: (_) {
               final copy = locationIssueCopy(issue);
               return MaterialBanner(
@@ -91,6 +111,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
                   TextButton(
                     onPressed: () => setState(() => _bannerDismissed = true),
                     child: const Text('Tamam'),
+                  ),
+                  TextButton(
+                    key: const Key('banner_pick_neighborhood'),
+                    onPressed: () => NeighborhoodSheet.show(context),
+                    child: const Text('Mahalle seç'),
                   ),
                   TextButton(onPressed: () => _fixLocation(issue), child: Text(copy.action)),
                 ],

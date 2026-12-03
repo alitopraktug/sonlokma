@@ -10,6 +10,7 @@ import '../../../../../core/utils/debouncer.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../domain/geo_point.dart';
 import '../../domain/nearby_package.dart';
+import '../providers/discover_filter_provider.dart';
 import '../providers/location_provider.dart';
 import '../providers/nearby_provider.dart';
 
@@ -100,6 +101,11 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
       if (before != null && before.isFallback && now != null && !now.isFallback) {
         _moveCamera(now.point);
       }
+    });
+
+    // Mahalle seçilince haritayı mahallenin merkezine götür.
+    ref.listen(discoverFilterProvider.select((f) => f.neighborhood), (prev, next) {
+      if (next != null && next != prev) _moveCamera(next.center);
     });
 
     return location.when(

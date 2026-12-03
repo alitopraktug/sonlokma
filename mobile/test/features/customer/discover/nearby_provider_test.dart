@@ -1,6 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sonlokma/features/customer/discover/domain/neighborhood.dart';
 import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/core/utils/debouncer.dart';
@@ -30,6 +31,9 @@ NearbyPackage pkg(String id) => NearbyPackage(
 
 /// Sayfa 1: p1,p2 (cursor c2) · Sayfa 2: p3 (son). Tüm sorguları kaydeder.
 class FakeRepo implements DiscoverRepository {
+  @override
+  Future<List<Neighborhood>> neighborhoods(String q) async => const [];
+
   final queries = <NearbyQuery>[];
   bool failPage2 = false;
 
