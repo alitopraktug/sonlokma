@@ -32,6 +32,7 @@ void main() {
     );
     expect(find.text('Fırın paketi'), findsOneWidget);
     expect(find.textContaining('%55 indirim'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Gluten'), 150);
     expect(find.text('Gluten'), findsOneWidget);
     final action = find.widgetWithText(FilledButton, 'Paketi yayınla');
     await tester.scrollUntilVisible(action, 200);
