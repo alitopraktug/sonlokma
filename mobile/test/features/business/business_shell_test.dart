@@ -128,7 +128,14 @@ void main() {
     expect(find.textContaining('%25 indirim'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Düzenle'), 200);
     await tapFormAction(tester, 'Düzenle');
-    await tester.scrollUntilVisible(find.text('Fiyat ve teslim'), -200);
+    await tester.scrollUntilVisible(
+      find.text('Fiyat ve teslim'),
+      -200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     expect(find.text('Fiyat ve teslim'), findsOneWidget);
     expect(find.text('75'), findsOneWidget);
     expect(find.text('18:00'), findsOneWidget);
