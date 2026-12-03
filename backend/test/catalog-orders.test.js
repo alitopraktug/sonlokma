@@ -52,15 +52,15 @@ test('catalog and purchase reservations through HTTP and PostgreSQL', { skip: !i
     { id: customerId, phone: '+905' + (number + 1), phoneVerified: true },
     { id: otherId, phone: '+905' + (number + 2), phoneVerified: true }
   ] });
-  await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Cafera�a', district: 'Kad�k�y', city, lat: 41, lng: 29 } });
+  await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Caferağa', district: 'Kadıköy', city, lat: 41, lng: 29 } });
   await db.business.createMany({ data: [
-    { id: businessId, ownerId, neighborhoodId, name: 'Test F�r�n�', category: 'BAKERY',
+    { id: businessId, ownerId, neighborhoodId, name: 'Test Fırını', category: 'BAKERY',
       status: 'APPROVED', address: 'Test 1', lat: 41, lng: 29 },
     { id: pendingBusinessId, ownerId, neighborhoodId, name: 'Test Market', category: 'MARKET',
       status: 'PENDING', address: 'Test 2', lat: 41, lng: 29 }
   ] });
   const pack = {
-    title: 'Ak�am paketi', category: 'BAKERY', originalPrice: 2500, price: 1000, quantity: 1, available: 1,
+    title: 'Akşam paketi', category: 'BAKERY', originalPrice: 2500, price: 1000, quantity: 1, available: 1,
     pickupStart: new Date(now + 30 * 60_000), pickupEnd: new Date(now + 90 * 60_000), allergens: ['GLUTEN']
   };
   await db.package.createMany({ data: [
@@ -86,7 +86,7 @@ test('catalog and purchase reservations through HTTP and PostgreSQL', { skip: !i
   assert.equal((await get('/neighborhoods', null)).status, 401);
   assert.equal((await get('/neighborhoods', 'invalid')).status, 401);
   const neighborhoods = await (await get('/neighborhoods?city=' + city + '&q=Cafer')).json();
-  assert.deepEqual(neighborhoods, [{ id: neighborhoodId, name: 'Cafera�a', district: 'Kad�k�y', city, center: { lat: 41, lng: 29 } }]);
+  assert.deepEqual(neighborhoods, [{ id: neighborhoodId, name: 'Caferağa', district: 'Kadıköy', city, center: { lat: 41, lng: 29 } }]);
   assert.equal((await get('/packages/nearby?lat=41')).status, 400);
   assert.equal((await get('/packages/nearby?lat=41&lng=29&cursor=invalid')).status, 400);
   const nearby = '/packages/nearby?neighborhoodId=' + neighborhoodId;
