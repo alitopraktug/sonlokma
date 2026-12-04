@@ -9,6 +9,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../discover/domain/nearby_package.dart' show BusinessCategoryTr;
 import '../data/package_detail_repository_impl.dart';
 import '../domain/package_detail.dart';
+import 'package_info_section.dart';
 
 class PackageDetailScreen extends ConsumerWidget {
   const PackageDetailScreen({super.key, required this.packageId});
@@ -58,7 +59,20 @@ class _Body extends StatelessWidget {
               ? ColoredBox(
                   color: t.colorScheme.surfaceContainerHighest,
                   child: const Icon(Icons.shopping_bag_outlined, size: 64))
-              : Image.network(p.imageUrl!, fit: BoxFit.cover),
+              : Stack(fit: StackFit.expand, children: [
+                  Image.network(p.imageUrl!, fit: BoxFit.cover),
+                  // Fotoğraf gerçek paket değilse kullanıcı yanıltılmasın.
+                  if (p.photoIsRepresentative)
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Chip(
+                        key: const Key('photo_representative'),
+                        visualDensity: VisualDensity.compact,
+                        label: const Text('Temsili görsel'),
+                      ),
+                    ),
+                ]),
         ),
         Padding(
           padding: const EdgeInsets.all(16),
@@ -90,9 +104,8 @@ class _Body extends StatelessWidget {
               const SizedBox(height: 12),
               Text(p.description),
             ],
-            const SizedBox(height: 8),
-            Text('Sürpriz paketin içeriği günün ürünlerine göre değişir.',
-                style: t.textTheme.bodySmall),
+            const SizedBox(height: 16),
+            PackageInfoSection(p),
           ]),
         ),
         SizedBox(
