@@ -6,6 +6,7 @@ import '../../navigation/business_destination.dart';
 import '../../presentation/widgets/business_section.dart';
 import '../domain/package_form_validation.dart';
 import '../domain/package_options.dart';
+import 'package_preview_screen.dart';
 
 class PackageFormScreen extends StatefulWidget {
   const PackageFormScreen({super.key});
@@ -72,10 +73,30 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     return false;
   }
 
-  void _validateDetails() {
+  Future<void> _openPreview() async {
     if (!_validateStep()) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Form doğrulandı. Sunucuya gönderilmedi.')),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PackagePreviewScreen(
+          title: _title.text.trim(),
+          category: _category!,
+          description: _description.text.trim(),
+          contentHints: _contentHints.text
+              .split('\n')
+              .map((line) => line.trim())
+              .where((line) => line.isNotEmpty)
+              .toList(),
+          allergens: PackageAllergen.values.where(_allergens.contains).toList(),
+          photoUrl: _photoUrl.text.trim(),
+          originalPrice: PackageFormValidation.parseKurus(_originalPrice.text)!,
+          price: PackageFormValidation.parseKurus(_salePrice.text)!,
+          quantity: PackageFormValidation.parseQuantity(_quantity.text)!,
+          pickupDate: _pickupDate!,
+          pickupStart: _pickupStart!,
+          pickupEnd: _pickupEnd!,
+          suspendable: _suspendable,
+        ),
+      ),
     );
   }
 
@@ -104,7 +125,7 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
       context: context,
       initialTime:
           (start ? _pickupStart : _pickupEnd) ??
-          const TimeOfDay(hour: 18, minute: 0),
+          TimeOfDay(hour: start ? 18 : 20, minute: 0),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
         child: child!,
@@ -136,6 +157,9 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     final endUtc = PackageFormValidation.pickupUtc(date, end.hour, end.minute);
     if (!PackageFormValidation.isPickupWindowValid(startUtc, endUtc)) {
       return 'Bitiş saati aynı gün içinde başlangıçtan sonra olmalı.';
+    }
+    if (!PackageFormValidation.isPickupEndFuture(endUtc, DateTime.now())) {
+      return 'Teslim bitişi şu andan sonra olmalı.';
     }
     return null;
   }
@@ -413,9 +437,7 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
       ),
     ),
     const SizedBox(height: AppSizes.space2),
-    const Text('Paketler şu anda sunucuya gönderilemiyor.'),
-    const SizedBox(height: AppSizes.space2),
-    BusinessAction(label: 'Bilgileri kontrol et', onPressed: _validateDetails),
+    BusinessAction(label: 'Önizle', onPressed: _openPreview),
     const SizedBox(height: AppSizes.space1),
     BusinessAction(
       label: 'Alerjenlere dön',

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../navigation/business_destination.dart';
+import 'widgets/business_package_list.dart';
 import 'widgets/business_section.dart';
 
 /// Mockup 05: işletme paket paneli. Henüz veri kaynağı bağlanmadı.
@@ -13,10 +14,7 @@ class BusinessDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) => BusinessSection(
     title: 'Paketler',
     children: [
-      const BusinessNotice(
-        title: 'Paket bilgileri henüz kullanılabilir değil',
-        message: 'Paket listesi backend entegrasyonu tamamlandığında gösterilecek.',
-      ),
+      const BusinessPackageList(),
       const SizedBox(height: AppSizes.space2),
       BusinessAction(
         label: 'Paket oluştur',
