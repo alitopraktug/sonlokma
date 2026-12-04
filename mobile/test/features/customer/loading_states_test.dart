@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:sonlokma/features/customer/discover/domain/neighborhood.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/features/customer/discover/data/discover_repository_impl.dart';
 import 'package:sonlokma/features/customer/discover/domain/discover_repository.dart';
@@ -14,6 +15,9 @@ import 'package:sonlokma/features/customer/discover/presentation/widgets/package
 
 /// İlk istek, test [release] diyene kadar bekler → yükleniyor durumunu görebiliriz.
 class SlowDiscover implements DiscoverRepository {
+  @override
+  Future<List<Neighborhood>> neighborhoods(String q) async => const [];
+
   final gate = Completer<void>();
   void release() => gate.complete();
 

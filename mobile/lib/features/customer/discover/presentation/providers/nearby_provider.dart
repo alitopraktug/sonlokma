@@ -56,7 +56,8 @@ class NearbyController extends AsyncNotifier<NearbyState> {
     final explicitCenter = ref.watch(queryCenterProvider);
     final location = ref.watch(userLocationProvider.future);
 
-    final center = explicitCenter ?? (await location).point;
+    // Mahalle seçiliyse sunucu neighborhoodId ile arar; merkez yalnız haritayı taşımak için.
+    final center = filter.neighborhood?.center ?? explicitCenter ?? (await location).point;
     final query = _query = filter.toQuery(center);
     final page = await ref.read(discoverRepositoryProvider).nearby(query);
     return NearbyState(items: page.items, nextCursor: page.nextCursor);
