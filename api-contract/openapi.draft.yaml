@@ -721,8 +721,16 @@ components:
         eksikse sunucu 400 döndürür. Kimlik bilgisi ve elden teslim adresi için
         zorunluluklar iyzico teyidiyle kesinleşir.
       properties:
-        name: { type: string, minLength: 1, maxLength: 100 }
-        surname: { type: string, minLength: 1, maxLength: 100 }
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Alıcının gerçek adı. Hesaptaki birleşik isim otomatik bölünmez.
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Alıcının gerçek soyadı. Eksikse checkout öncesinde ayrı olarak alınır.
         email: { type: string, format: email, maxLength: 254 }
         identityNumber: { type: string, minLength: 1, maxLength: 32 }
         billingAddress: { $ref: '#/components/schemas/CheckoutAddress' }
