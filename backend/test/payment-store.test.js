@@ -94,6 +94,29 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
     assert.deepEqual((await Promise.all([claimPaymentReversal(db, lateCheckout.attempt.id),
       claimPaymentReversal(db, lateCheckout.attempt.id)])).sort(), [false, true]);
 
+    const retryOrder = await makeOrder();
+    const retry = await reservePaymentAttempt(db, { orderId: retryOrder.id, userId });
+    const reserveAgain = () => reservePaymentAttempt(db, { orderId: retryOrder.id, userId });
+    await assert.rejects(reserveAgain(), { code: 'CHECKOUT_IN_PROGRESS' });
+    const retryToken = randomUUID();
+    await bindCheckoutToken(db, retry.id, retryToken);
+    for (const code of ['IYZICO_UNAVAILABLE', 'IYZICO_UNVERIFIED']) {
+      await assert.rejects(processPaymentToken(db, { verify: async () => {
+        throw Object.assign(new Error(code), { code });
+      } }, retryToken), { code });
+      await assert.rejects(reserveAgain(), { code: 'CHECKOUT_IN_PROGRESS' });
+    }
+    assert.equal(await processPaymentToken(db, { verify: async () => ({ status: 'PENDING' }) }, retryToken), 'PENDING');
+    await assert.rejects(reserveAgain(), { code: 'CHECKOUT_IN_PROGRESS' });
+    const declined = { verify: async () => ({ status: 'FAILED' }) };
+    const decline = () => processPaymentToken(db, declined, retryToken);
+    assert.deepEqual(await Promise.all([decline(), decline()]), ['FAILED', 'FAILED']);
+    const retries = await Promise.allSettled([reserveAgain(), reserveAgain()]);
+    assert.deepEqual(retries.map(entry => entry.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal(await decline(), 'FAILED');
+    await assert.rejects(reserveAgain(), { code: 'CHECKOUT_IN_PROGRESS' });
+    assert.equal(await countMeals(retryOrder), 0);
+
     const failed = await setup(rollback);
     await assert.rejects(processPaymentToken(db, {
       verify: async () => result('payment-rollback', 'transaction-valid')

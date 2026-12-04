@@ -197,6 +197,7 @@ model RefreshSession {
 enum PaymentAttemptState {
   INITIALIZING
   OPEN
+  FAILED
   APPLIED
   REVERSAL_REQUIRED
 }

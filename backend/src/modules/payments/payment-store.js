@@ -83,6 +83,13 @@ export async function processPaymentToken(db, provider, token) {
   const result = await provider.verify({
     orderId: attempt.orderId, attemptId: attempt.id, amountKurus: attempt.amountKurus, token
   });
+  if (result.status === 'FAILED') {
+    // Only the authenticated retrieve adapter can produce this terminal outcome.
+    await db.paymentAttempt.updateMany({
+      where: { id: attempt.id, state: 'OPEN' }, data: { state: 'FAILED' }
+    });
+    return (await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).state;
+  }
   if (result.status !== 'SUCCEEDED') return result.status;
 
   return db.$transaction(async tx => {
