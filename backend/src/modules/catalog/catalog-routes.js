@@ -33,7 +33,7 @@ const catalogFrom = now => Prisma.sql`
   CROSS JOIN LATERAL (
     SELECT (p.available + COALESCE(SUM(o.quantity), 0))::integer AS available
     FROM "Order" o
-    WHERE o."packageId" = p.id AND o.type = 'PURCHASE'
+    WHERE o."packageId" = p.id AND o.type IN ('PURCHASE', 'DONATION')
       AND o.status = 'PENDING_PAYMENT' AND o."reservationExpiresAt" <= ${now}
   ) stock
 `;
