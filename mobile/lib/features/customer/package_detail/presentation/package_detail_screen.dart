@@ -100,10 +100,6 @@ class _Body extends StatelessWidget {
               color: p.availableQuantity <= 2 ? t.colorScheme.error : null,
             ),
             _InfoRow(Icons.place_outlined, p.business.address),
-            if (p.description.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(p.description),
-            ],
             const SizedBox(height: 16),
             PackageInfoSection(p),
           ]),
