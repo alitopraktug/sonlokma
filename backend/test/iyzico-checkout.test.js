@@ -13,6 +13,8 @@ const paymentPageUrl = 'https://sandbox-cpp.iyzipay.com/payment/token-1';
 const reply = body => ({ ok: true, json: async () => body });
 const record = {
   status: 'success', paymentStatus: 'SUCCESS', paymentId: '123', currency: 'TRY',
+  itemTransactions: [{ itemId: 'first', paymentTransactionId: 'tx-1', paidPrice: '10.00' },
+    { itemId: 'second', paymentTransactionId: 'tx-2', paidPrice: '0.50' }],
   basketId: 'order-1', conversationId: 'attempt-1', paidPrice: '10.50', price: 10.5, token: 'token-1'
 };
 function signed(fields = {}) {
@@ -47,7 +49,12 @@ test('verifies server-side result using the callback token', async () => {
     assert.deepEqual(JSON.parse(opts.body), { locale: 'tr', conversationId: 'attempt-1', token: 'token-1' });
     return reply({ ...signed(), cardType: 'CREDIT_CARD' });
   });
-  assert.deepEqual(await checkout.verify(expected), { status: 'SUCCEEDED', paymentId: '123' });
+  assert.deepEqual(await checkout.verify(expected), {
+    status: 'SUCCEEDED', paymentId: '123', itemTransactions: [
+      { itemId: 'first', paymentTransactionId: 'tx-1', amountKurus: 1000 },
+      { itemId: 'second', paymentTransactionId: 'tx-2', amountKurus: 50 }
+    ]
+  });
 });
 
 test('rejects invalid signatures and signed mismatches in amount, currency, order, token or attempt', async () => {
@@ -81,4 +88,13 @@ test('sanitizes provider network errors', async () => {
   const checkout = createIyzicoCheckout(env, async () => { throw new Error('sensitive body'); });
   await assert.rejects(checkout.verify(expected), error =>
     error.code === 'IYZICO_UNAVAILABLE' && !error.message.includes('sensitive body') && !error.cause);
+});
+
+test('rejects captured results with missing, duplicate or inconsistent refund references', async () => {
+  const first = record.itemTransactions[0];
+  for (const itemTransactions of [[], null, [first], [first, { ...first, paidPrice: '0.50' }],
+    [{ ...first, paidPrice: '10.501' }]]) {
+    const checkout = createIyzicoCheckout(env, async () => reply(signed({ itemTransactions })));
+    await assert.rejects(checkout.verify(expected), { code: 'IYZICO_UNVERIFIED' });
+  }
 });

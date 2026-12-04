@@ -37,6 +37,30 @@ function normalizedAmount(value) {
   return fraction ? parts[1] + '.' + fraction : parts[1];
 }
 
+function refundableItems(items, expectedKurus) {
+  if (!Array.isArray(items) || items.length === 0) throw paymentError('IYZICO_UNVERIFIED');
+
+  const references = new Set();
+  let totalKurus = 0;
+  const result = items.map(item => {
+    const amount = normalizedAmount(item?.paidPrice);
+    const [lira, fraction = ''] = amount?.split('.') ?? [];
+    if (!opaque(item?.itemId) || !opaque(item?.paymentTransactionId) ||
+        references.has(item.paymentTransactionId) || !amount || fraction.length > 2) {
+      throw paymentError('IYZICO_UNVERIFIED');
+    }
+    const amountKurus = Number(lira + fraction.padEnd(2, '0'));
+    if (amountKurus <= 0 || amountKurus > expectedKurus - totalKurus) {
+      throw paymentError('IYZICO_UNVERIFIED');
+    }
+    references.add(item.paymentTransactionId);
+    totalKurus += amountKurus;
+    return { itemId: item.itemId, paymentTransactionId: item.paymentTransactionId, amountKurus };
+  });
+  if (totalKurus !== expectedKurus) throw paymentError('IYZICO_UNVERIFIED');
+  return result;
+}
+
 function httpsUrl(value) {
   const url = typeof value === 'string' && URL.parse(value);
   return url?.protocol === 'https:' && !url.username && !url.password && !url.hash ? url : null;
@@ -104,7 +128,14 @@ export function createIyzicoCheckout(env = process.env, request = fetch) {
         data.paymentStatus, data.paymentId, data.currency, data.basketId, data.conversationId,
         normalizedAmount(data.paidPrice), normalizedAmount(data.price), data.token
       ]);
-      if (data.paymentStatus === 'SUCCESS') return { status: 'SUCCEEDED', paymentId: data.paymentId };
+      if (data.paymentStatus === 'SUCCESS') {
+        // The response signature authenticates the aggregate, not individual item fields.
+        // Item references come from the same authenticated, server-to-server TLS response.
+        return {
+          status: 'SUCCEEDED', paymentId: data.paymentId,
+          itemTransactions: refundableItems(data.itemTransactions, amountKurus)
+        };
+      }
       if (data.paymentStatus === 'FAILURE') return { status: 'FAILED' };
       return { status: 'PENDING' };
     }
