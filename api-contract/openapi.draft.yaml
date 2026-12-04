@@ -291,8 +291,18 @@ paths:
     post:
       tags: [payments]
       summary: iyzico ödeme formu adresi döner (WebView)
+      description: >
+        Doğrulanmış telefon ve mevcut gerçek ad/soyad sunucudaki hesaptan alınır.
+        Eksik alıcı ve fatura alanları istekle tamamlanabilir. Sipariş tutarı,
+        sepet ve istemci IP bilgisi sunucu tarafından belirlenir.
+        Rezervasyona 120 saniye veya daha az kaldığında yeni ödeme formu açılmaz.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutBuyerInput' }
       responses:
         '200':
           description: Ödeme sayfası
@@ -303,6 +313,8 @@ paths:
                 required: [paymentPageUrl]
                 properties:
                   paymentPageUrl: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
   /payments/callback:
@@ -701,6 +713,30 @@ components:
         createdAt: { type: string, format: date-time }
         claimedAt: { type: string, format: date-time, nullable: true }
 
+    CheckoutBuyerInput:
+      type: object
+      additionalProperties: false
+      description: >
+        Alanlar yalnızca eksik gerçek bilgileri tamamlamak içindir. Gerekli bilgi
+        eksikse sunucu 400 döndürür. Kimlik bilgisi ve elden teslim adresi için
+        zorunluluklar iyzico teyidiyle kesinleşir.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        surname: { type: string, minLength: 1, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        identityNumber: { type: string, minLength: 1, maxLength: 32 }
+        billingAddress: { $ref: '#/components/schemas/CheckoutAddress' }
+        shippingAddress: { $ref: '#/components/schemas/CheckoutAddress' }
+    CheckoutAddress:
+      type: object
+      additionalProperties: false
+      required: [contactName, address, city, country]
+      properties:
+        contactName: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        country: { type: string, minLength: 1, maxLength: 100 }
+        zipCode: { type: string, minLength: 1, maxLength: 20 }
     PackageInput:
       type: object
       required: [title, category, originalPrice, price, quantity, pickupStart, pickupEnd]
@@ -710,7 +746,7 @@ components:
         contentHints: { type: array, items: { type: string } }
         allergens: { type: array, items: { $ref: '#/components/schemas/Allergen' } }
         originalPrice: { type: integer, description: kuruş }
-        price: { type: integer, description: kuruş }
+        price: { type: integer, minimum: 1, description: kuruş }
         quantity: { type: integer, minimum: 1 }
         pickupStart: { type: string, format: date-time }
         pickupEnd: { type: string, format: date-time }
