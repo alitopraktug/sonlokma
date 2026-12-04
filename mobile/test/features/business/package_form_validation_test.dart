@@ -16,8 +16,11 @@ void main() {
     );
   });
 
-  test('zero sale price remains allowed when original is positive', () {
-    expect(PackageFormValidation.salePriceError('0', '10'), isNull);
+  test('sale price must be positive and use valid kuruş precision', () {
+    for (final invalid in ['0', '0,00', '-1', '1,001', 'abc']) {
+      expect(PackageFormValidation.salePriceError(invalid, '10'), isNotNull);
+    }
+    expect(PackageFormValidation.salePriceError('0,01', '10'), isNull);
   });
 
   test('parses lira as integer kuruş without rounding', () {

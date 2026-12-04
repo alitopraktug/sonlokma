@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 const unauthorized = { code: 'UNAUTHORIZED', message: 'Tekrar giriş yapın.' };
 
-export function createAccessTokenMiddleware(db, getSecret = () => process.env.JWT_SECRET) {
+export function createAccessTokenMiddleware(db, getSecret = () => process.env.JWT_SECRET,
+  { unverifiedStatus = 401 } = {}) {
   return async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const token = /^Bearer ([^\s]+)$/i.exec(req.get('Authorization') ?? '')?.[1];
@@ -30,10 +31,16 @@ export function createAccessTokenMiddleware(db, getSecret = () => process.env.JW
     }
 
     const user = z.guid().safeParse(subject).success && await db.user.findFirst({
-      where: { id: subject, deletedAt: null, phoneVerified: true },
-      select: { id: true, role: true }
+      where: { id: subject, deletedAt: null },
+      select: { id: true, role: true, phoneVerified: true }
     });
     if (!user) return res.status(401).set('WWW-Authenticate', 'Bearer').json(unauthorized);
+    if (!user.phoneVerified) {
+      if (unverifiedStatus === 403) {
+        return res.status(403).json({ code: 'FORBIDDEN', message: 'Telefonunuzu doğrulayın.' });
+      }
+      return res.status(401).set('WWW-Authenticate', 'Bearer').json(unauthorized);
+    }
     req.user = user;
     return next();
   };
