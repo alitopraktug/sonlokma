@@ -151,6 +151,7 @@ model Order {
   reservationExpiresAt DateTime        @db.Timestamptz(3)
   pickedUpAt           DateTime?       @db.Timestamptz(3)
   createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  paymentAttempts       PaymentAttempt[]
   donatedMeals         SuspendedMeal[] @relation("Donation")
   claimedMeal          SuspendedMeal?  @relation("Claim")
 
@@ -191,4 +192,54 @@ model RefreshSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime @db.Timestamptz(3)
   @@index([userId])
+}
+
+enum PaymentAttemptState {
+  INITIALIZING
+  OPEN
+  APPLIED
+  REVERSAL_REQUIRED
+}
+
+enum PaymentReversalState {
+  REQUIRED
+  IN_PROGRESS
+  REVIEW
+  SUCCEEDED
+  FAILED
+}
+
+model PaymentAttempt {
+  id           String              @id @default(uuid()) @db.Uuid
+  orderId      String              @db.Uuid
+  order        Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  state        PaymentAttemptState @default(INITIALIZING)
+  amountKurus  Int
+  tokenDigest  String?             @unique @db.Char(64)
+  paymentId    String?             @unique @db.VarChar(128)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  items        PaymentItem[]
+  reversal     PaymentReversal?
+
+  // The SQL migration guarantees one INITIALIZING or OPEN attempt per order.
+  @@index([orderId])
+}
+
+model PaymentItem {
+  paymentTransactionId String         @id @db.VarChar(128)
+  attemptId            String         @db.Uuid
+  attempt              PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  itemId               String         @db.VarChar(128)
+  amountKurus          Int
+
+  @@index([attemptId])
+}
+
+model PaymentReversal {
+  attemptId String               @id @db.Uuid
+  attempt   PaymentAttempt       @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  state     PaymentReversalState @default(REQUIRED)
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([state])
 }
