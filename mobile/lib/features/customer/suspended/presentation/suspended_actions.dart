@@ -30,8 +30,10 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
 
   String _key(String? current) => current ?? ref.read(idempotencyKeyGeneratorProvider)();
 
-  void _toast(String message) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  /// Yeni mesaj eskisini kapatır; art arda denemede kullanıcı güncel sonucu görür.
+  void _toast(String message) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _claim() async {
     final ok = await showDialog<bool>(
