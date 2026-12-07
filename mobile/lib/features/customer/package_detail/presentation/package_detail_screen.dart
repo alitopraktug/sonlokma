@@ -9,6 +9,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../discover/domain/nearby_package.dart' show BusinessCategoryTr;
 import '../data/package_detail_repository_impl.dart';
 import '../domain/package_detail.dart';
+import '../../suspended/presentation/suspended_actions.dart';
 import 'package_info_section.dart';
 
 class PackageDetailScreen extends ConsumerWidget {
@@ -102,6 +103,7 @@ class _Body extends StatelessWidget {
             _InfoRow(Icons.place_outlined, p.business.address),
             const SizedBox(height: 16),
             PackageInfoSection(p),
+            SuspendedActions(p),
           ]),
         ),
         SizedBox(
