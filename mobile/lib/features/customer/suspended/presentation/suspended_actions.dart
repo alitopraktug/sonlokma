@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../checkout/presentation/checkout_controller.dart' show idempotencyKeyGeneratorProvider;
 import '../../package_detail/domain/package_detail.dart';
 import '../data/suspended_repository.dart';
@@ -24,6 +25,8 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
   /// Ağ hatasında aynı anahtarla tekrar denenir (sunucu ikinci kayıt açmaz);
   /// kesin bir sonuçta (başarı ya da 409) sıfırlanır.
   String? _claimKey;
+  String? _donateKey;
+  int? _donateQty; // anahtar bu adede ait; adet değişirse yeni anahtar
 
   String _key(String? current) => current ?? ref.read(idempotencyKeyGeneratorProvider)();
 
@@ -64,17 +67,118 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
     }
   }
 
+  Future<void> _donate() async {
+    final qty = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => DonateSheet(unitPrice: widget.p.price),
+    );
+    if (qty == null || !mounted) return;
+    setState(() => _busy = true);
+    if (_donateQty != qty) _donateKey = null;
+    final key = _donateKey = _key(_donateKey);
+    _donateQty = qty;
+    try {
+      final order = await ref
+          .read(suspendedRepositoryProvider)
+          .donate(packageId: widget.p.id, quantity: qty, idempotencyKey: key);
+      _donateKey = null;
+      // Ödeme sipariş detayındaki "ödemeye devam et" ile yapılır (10 dk rezervasyon).
+      if (mounted) context.go(Routes.orderDetail(order.id));
+    } on ApiError catch (e) {
+      if (e.statusCode != null) _donateKey = null;
+      if (mounted) _toast(e.userMessage);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.p;
-    if (p.suspendedAvailable <= 0) return const SizedBox.shrink();
+    final canDonate = p.suspendable && p.canBuy(DateTime.now());
+    final canClaim = p.suspendedAvailable > 0;
+    if (!canDonate && !canClaim) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: OutlinedButton.icon(
-        key: const Key('claim_button'),
-        onPressed: _busy ? null : _claim,
-        icon: const Icon(Icons.volunteer_activism_outlined),
-        label: const Text('Askıdan al (ücretsiz)'),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        if (canDonate)
+          OutlinedButton.icon(
+            key: const Key('donate_button'),
+            onPressed: _busy ? null : _donate,
+            icon: const Icon(Icons.favorite_border),
+            label: const Text('Askıya bırak'),
+          ),
+        if (canClaim)
+          OutlinedButton.icon(
+            key: const Key('claim_button'),
+            onPressed: _busy ? null : _claim,
+            icon: const Icon(Icons.volunteer_activism_outlined),
+            label: const Text('Askıdan al (ücretsiz)'),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Kaç paket askıya bırakılacak (1–10). Seçilen adedi döndürür; vazgeçilirse null.
+class DonateSheet extends StatefulWidget {
+  const DonateSheet({super.key, required this.unitPrice});
+  final int unitPrice; // kuruş
+
+  @override
+  State<DonateSheet> createState() => _DonateSheetState();
+}
+
+class _DonateSheetState extends State<DonateSheet> {
+  int _qty = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Askıya bırak', style: t.textTheme.titleLarge),
+            const SizedBox(height: 4),
+            const Text('Bıraktığın paketleri ihtiyacı olan biri ücretsiz alır. '
+                'Kimin aldığını göremezsin, kaçının alındığını görürsün.'),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              IconButton.outlined(
+                key: const Key('donate_minus'),
+                tooltip: 'Azalt',
+                onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                icon: const Icon(Icons.remove),
+              ),
+              SizedBox(
+                width: 64,
+                child: Text('$_qty',
+                    key: const Key('donate_qty'),
+                    textAlign: TextAlign.center,
+                    style: t.textTheme.headlineMedium),
+              ),
+              IconButton.outlined(
+                key: const Key('donate_plus'),
+                tooltip: 'Artır',
+                onPressed: _qty < SuspendedRepositoryImpl.maxDonation
+                    ? () => setState(() => _qty++)
+                    : null,
+                icon: const Icon(Icons.add),
+              ),
+            ]),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('donate_submit'),
+              onPressed: () => Navigator.pop(context, _qty),
+              child: Text('Ödemeye geç · ${Fmt.kurus(widget.unitPrice * _qty)}'),
+            ),
+          ],
+        ),
       ),
     );
   }
