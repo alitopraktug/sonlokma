@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
+import { reserveOrder } from '../src/modules/orders/order-service.js';
+import { claimMeal } from '../src/modules/suspended-meals/suspended-meals-service.js';
 import {
   bindCheckoutToken, claimPaymentReversal, processPaymentToken, reservePaymentAttempt
 } from '../src/modules/payments/payment-store.js';
@@ -39,7 +41,7 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
     await db.business.create({ data: { id: businessId, ownerId: userId, neighborhoodId, name: 'Test',
       category: 'MARKET', status: 'APPROVED', address: 'Test', lat: 37, lng: 35 } });
     await db.package.create({ data: { id: packageId, businessId, title: 'Test', category: 'MARKET',
-      originalPrice: 2000, price: 1000, quantity: 6, available: 0, suspendable: true, status: 'SOLD_OUT',
+      originalPrice: 2000, price: 1000, quantity: 7, available: 1, suspendable: true, status: 'ACTIVE',
       pickupStart: new Date(now), pickupEnd: new Date(now + 3_600_000) } });
 
     const makeOrder = (remaining = 600_000) => db.order.create({ data: {
@@ -57,6 +59,39 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
       status: 'SUCCEEDED', paymentId,
       itemTransactions: [{ itemId: 'basket-item', paymentTransactionId: transactionId, amountKurus: 2000 }]
     });
+
+    const single = await reserveOrder(db, {
+      userId, packageId, quantity: 1, type: 'DONATION', idempotencyKey: randomUUID()
+    }, () => now);
+    assert.equal(single.status, 201);
+    assert.equal(single.body.totalPrice, 1000);
+    assert.equal((await db.package.findUnique({ where: { id: packageId } })).available, 0);
+    const singleCheckout = await setup(single.body);
+    const singleProvider = { verify: async () => ({
+      status: 'SUCCEEDED', paymentId: 'payment-single',
+      itemTransactions: [{
+        itemId: 'single-basket', paymentTransactionId: 'transaction-single', amountKurus: 1000
+      }]
+    }) };
+    assert.equal(await processPaymentToken(db, singleProvider, singleCheckout.token), 'APPLIED');
+    assert.equal(await processPaymentToken(db, {
+      verify: async () => assert.fail('applied callback should not call the provider again')
+    }, singleCheckout.token), 'APPLIED');
+    assert.equal(await countMeals(single.body), 1);
+    assert.equal((await db.order.findUnique({ where: { id: single.body.id } })).status, 'PAID');
+    assert.equal((await db.package.findUnique({ where: { id: packageId } })).available, 0);
+
+    const claimed = await claimMeal(db, {
+      userId, businessId, idempotencyKey: randomUUID()
+    }, () => now);
+    assert.equal(claimed.status, 201);
+    assert.equal(claimed.body.type, 'CLAIM');
+    assert.equal(claimed.body.totalPrice, 0);
+    assert.equal(claimed.body.status, 'PAID');
+    await assert.rejects(reservePaymentAttempt(db, { orderId: claimed.body.id, userId }),
+      { code: 'CHECKOUT_UNAVAILABLE' });
+    assert.equal(await db.paymentAttempt.count({ where: { orderId: claimed.body.id } }), 0);
+    assert.equal((await db.package.findUnique({ where: { id: packageId } })).available, 0);
 
     const valid = await makeOrder();
     const late = await makeOrder();
