@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../package_form/presentation/package_form_screen.dart';
 import '../presentation/business_dashboard_screen.dart';
 import '../presentation/business_shell.dart';
+import '../presentation/business_suspended_screen.dart';
 import 'business_destination.dart';
 
 /// Core router'ın mevcut auth redirect'i bu rotaların tamamını korur.
@@ -31,11 +32,7 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
                     ),
                     GoRoute(
                       path: 'suspended',
-                      builder: (_, __) =>
-                          const BusinessPendingScreen(
-                            title: 'Askı havuzu',
-                            returnToPackages: true,
-                          ),
+                      builder: (_, __) => const BusinessSuspendedScreen(),
                     ),
                   ]
                 : const [],

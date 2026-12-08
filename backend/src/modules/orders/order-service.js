@@ -59,7 +59,8 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
     const available = pack.available + released.reduce((sum, row) => sum + row.quantity, 0);
     const canSell = pack.status !== 'EXPIRED' && pack.pickupEnd > now;
     const totalPrice = pack.price * quantity;
-    const canReserve = canSell && available >= quantity && totalPrice >= 0 && totalPrice <= maxTotalPrice;
+    const validPrice = Number.isInteger(totalPrice) && totalPrice > 0 && totalPrice <= maxTotalPrice;
+    const canReserve = canSell && available >= quantity && validPrice;
     const remaining = canReserve ? available - quantity : available;
     const status = !canSell ? 'EXPIRED' : remaining === 0 ? 'SOLD_OUT' : 'ACTIVE';
     if (remaining !== pack.available || status !== pack.status) {
