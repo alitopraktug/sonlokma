@@ -22,11 +22,18 @@ class SuspendedActions extends ConsumerStatefulWidget {
 class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
   bool _busy = false;
 
-  /// Ağ hatasında aynı anahtarla tekrar denenir (sunucu ikinci kayıt açmaz);
-  /// kesin bir sonuçta (başarı ya da 409) sıfırlanır.
+  /// Sonucu belirsiz istekte (ağ hatası, 5xx) anahtar korunur ve aynı istek aynı anahtarla
+  /// yinelenir: sunucu isteği işlemiş olsa bile ikinci kayıt açılmaz. Yalnız kesin sonuçta
+  /// (başarı ya da 4xx) sıfırlanır.
   String? _claimKey;
   String? _donateKey;
-  int? _donateQty; // anahtar bu adede ait; adet değişirse yeni anahtar
+
+  /// Belirsiz kalan bağışın adedi. Doluyken adet değiştirilemez; önce o istek netleşir.
+  int? _pendingDonateQty;
+
+  /// Sunucu isteği kesin olarak reddetti mi? (Yeni anahtarla yeni istek güvenli.)
+  static bool _isDefinitive(ApiError e) =>
+      e.statusCode != null && e.statusCode! >= 400 && e.statusCode! < 500;
 
   String _key(String? current) => current ?? ref.read(idempotencyKeyGeneratorProvider)();
 
@@ -62,7 +69,7 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
       _claimKey = null;
       if (mounted) context.go(Routes.orderDetail(order.id));
     } on ApiError catch (e) {
-      if (e.statusCode != null) _claimKey = null; // sunucu cevap verdi, tekrar denemede yeni istek
+      if (_isDefinitive(e)) _claimKey = null;
       if (mounted) _toast(e.userMessage);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -70,25 +77,31 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
   }
 
   Future<void> _donate() async {
-    final qty = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => DonateSheet(unitPrice: widget.p.price),
-    );
+    // Belirsiz bir bağış varken adet sorulmaz: aynı adet ve aynı anahtarla yinelenir.
+    final qty = _pendingDonateQty ??
+        await showModalBottomSheet<int>(
+          context: context,
+          showDragHandle: true,
+          builder: (_) => DonateSheet(unitPrice: widget.p.price),
+        );
     if (qty == null || !mounted) return;
     setState(() => _busy = true);
-    if (_donateQty != qty) _donateKey = null;
     final key = _donateKey = _key(_donateKey);
-    _donateQty = qty;
     try {
       final order = await ref
           .read(suspendedRepositoryProvider)
           .donate(packageId: widget.p.id, quantity: qty, idempotencyKey: key);
       _donateKey = null;
+      _pendingDonateQty = null;
       // Ödeme sipariş detayındaki "ödemeye devam et" ile yapılır (10 dk rezervasyon).
       if (mounted) context.go(Routes.orderDetail(order.id));
     } on ApiError catch (e) {
-      if (e.statusCode != null) _donateKey = null;
+      if (_isDefinitive(e)) {
+        _donateKey = null;
+        _pendingDonateQty = null;
+      } else {
+        _pendingDonateQty = qty;
+      }
       if (mounted) _toast(e.userMessage);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -109,7 +122,9 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
             key: const Key('donate_button'),
             onPressed: _busy ? null : _donate,
             icon: const Icon(Icons.favorite_border),
-            label: const Text('Askıya bırak'),
+            label: Text(_pendingDonateQty == null
+                ? 'Askıya bırak'
+                : 'Bağışı tekrar dene ($_pendingDonateQty)'),
           ),
         if (canClaim)
           OutlinedButton.icon(
