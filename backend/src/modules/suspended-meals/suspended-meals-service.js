@@ -47,7 +47,7 @@ export function claimMeal(db, { userId, businessId, idempotencyKey }, clock) {
     if (!pack) return empty();
 
     const [meal] = await tx.$queryRaw`
-      SELECT id FROM "SuspendedMeal"
+      SELECT id, "donationOrderId" FROM "SuspendedMeal"
       WHERE "businessId" = ${businessId}::uuid AND status = 'AVAILABLE'
       ORDER BY "createdAt", id
       LIMIT 1
@@ -65,6 +65,17 @@ export function claimMeal(db, { userId, businessId, idempotencyKey }, clock) {
       where: { id: meal.id },
       data: { status: 'CLAIMED', claimOrderId: order.id, claimedAt: now }
     });
+    const devices = await tx.pushDevice.findMany({
+      where: { user: { deletedAt: null, orders: { some: { id: meal.donationOrderId } } } },
+      select: { id: true, userId: true }
+    });
+    if (devices.length > 0) {
+      await tx.claimNotification.createMany({
+        data: devices.map(device => ({
+          claimOrderId: order.id, deviceId: device.id, recipientId: device.userId
+        }))
+      });
+    }
     return { status: 201, body: order };
   }, { isolationLevel: 'ReadCommitted' });
 }

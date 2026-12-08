@@ -81,6 +81,7 @@ model User {
   sessions       RefreshSession[]
   businesses     Business[]
   orders         Order[]
+  pushDevices    PushDevice[]
 }
 
 model Neighborhood {
@@ -154,6 +155,7 @@ model Order {
   paymentAttempts       PaymentAttempt[]
   donatedMeals         SuspendedMeal[] @relation("Donation")
   claimedMeal          SuspendedMeal?  @relation("Claim")
+  claimNotifications   ClaimNotification[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -192,6 +194,32 @@ model RefreshSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime @db.Timestamptz(3)
   @@index([userId])
+}
+
+model PushDevice {
+  id            String              @id @default(uuid()) @db.Uuid
+  token         String              @unique
+  userId        String              @db.Uuid
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notifications ClaimNotification[]
+
+  @@index([userId])
+}
+
+model ClaimNotification {
+  id           String     @id @default(uuid()) @db.Uuid
+  claimOrderId String     @db.Uuid
+  claimOrder   Order      @relation(fields: [claimOrderId], references: [id], onDelete: Cascade)
+  deviceId     String     @db.Uuid
+  device       PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  recipientId  String     @db.Uuid
+  availableAt  DateTime   @default(now()) @db.Timestamptz(3)
+  attempts     Int        @default(0)
+  leaseId      String?    @db.Uuid
+
+  @@unique([claimOrderId, deviceId])
+  @@index([availableAt, id])
+  @@index([deviceId])
 }
 
 enum PaymentAttemptState {

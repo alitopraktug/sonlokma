@@ -7,6 +7,8 @@ import { PrismaClient } from '@prisma/client';
 import express from 'express';
 import { SignJWT } from 'jose';
 import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
+import { deliverNextClaimNotification } from '../src/modules/notifications/claim-notification-worker.js';
+import { createPushDevicesRouter } from '../src/modules/notifications/push-devices-routes.js';
 import { createSuspendedMealsRouter } from '../src/modules/suspended-meals/suspended-meals-routes.js';
 
 const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
@@ -24,6 +26,7 @@ test('suspended meals carry over and claims are private and limited to one per I
     let now = Date.parse('2026-12-04T20:59:30Z');
 
     const app = express();
+    app.use('/api/v1/users/me', createPushDevicesRouter(db, createAccessTokenMiddleware(db, () => secret)));
     app.use('/api/v1', createSuspendedMealsRouter(db,
       createAccessTokenMiddleware(db, () => secret),
       createAccessTokenMiddleware(db, () => secret, { unverifiedStatus: 403 }), () => now));
@@ -67,6 +70,10 @@ test('suspended meals carry over and claims are private and limited to one per I
     const reserve = key => post('/donations', 0, key, { packageId, quantity: 2 });
     const claim = (index, key = randomUUID()) => post('/suspended/claim', index, key, { businessId });
     const list = async index => (await fetch(base + '/donations/me?limit=1', { headers: auth(index) })).json();
+    const deviceToken = 'device-' + randomUUID();
+    assert.equal((await post('/users/me/device-token', 0, randomUUID(), { token: deviceToken })).status, 204);
+    assert.equal((await post('/users/me/device-token', 0, randomUUID(), { token: deviceToken })).status, 204);
+    assert.equal(await db.pushDevice.count({ where: { userId: donorId } }), 1);
 
     const donationKey = randomUUID();
     const [pending, unverified] = await Promise.all([reserve(donationKey).then(async res => {
@@ -96,6 +103,7 @@ test('suspended meals carry over and claims are private and limited to one per I
     assert.equal(first.totalPrice, 0);
     assert.equal(first.status, 'PAID');
     assert.deepEqual(await (await claim(1, oneKey)).json(), first);
+    assert.equal(await db.claimNotification.count({ where: { claimOrderId: first.id } }), 1);
     assert.equal((await (await claim(1)).json()).code, 'CLAIM_LIMIT_REACHED');
     const summary = await list(0);
     assert.equal(summary.total, 2);
@@ -111,4 +119,19 @@ test('suspended meals carry over and claims are private and limited to one per I
     assert.equal((await list(0)).claimed, 2);
     assert.equal((await db.package.findUnique({ where: { id: packageId } })).available, 0);
     assert.equal(await db.order.count({ where: { packageId, type: 'CLAIM' } }), 2);
+    const jobs = await db.claimNotification.findMany({ where: { recipientId: donorId } });
+    assert.equal(jobs.length, 2);
+    const sent = [];
+    const retryJob = async () => { throw new Error('transient FCM error'); };
+    assert.equal(await deliverNextClaimNotification(db, retryJob), true);
+    const retried = await db.claimNotification.findFirstOrThrow({ where: { recipientId: donorId, attempts: 1 } });
+    assert.ok(retried.availableAt.getTime() > Date.now());
+    await db.claimNotification.update({ where: { id: retried.id }, data: { availableAt: new Date(0) } });
+    const send = async message => { sent.push(message); };
+    const deliveries = await Promise.all([deliverNextClaimNotification(db, send), deliverNextClaimNotification(db, send)]);
+    assert.deepEqual(deliveries, [true, true]);
+    assert.deepEqual(new Set(sent.map(message => message.data.eventId)), new Set(jobs.map(job => job.id)));
+    assert.ok(sent.every(message => message.token === deviceToken &&
+      message.data.type === 'DONATION_CLAIMED' && !Object.hasOwn(message.data, 'claimOrderId')));
+    assert.equal(await db.claimNotification.count({ where: { recipientId: donorId } }), 0);
   });
