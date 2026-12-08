@@ -139,6 +139,7 @@ model Package {
 }
 
 model Order {
+  qrTickets QrTicket[]
   id                   String          @id @default(uuid()) @db.Uuid
   userId               String          @db.Uuid
   user                 User            @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -271,4 +272,25 @@ model PaymentReversal {
   createdAt DateTime             @default(now()) @db.Timestamptz(3)
 
   @@index([state])
+}
+
+model QrTicket {
+  id              String    @id @default(uuid()) @db.Uuid
+  orderId         String    @db.Uuid
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tokenDigest     String    @unique @db.Char(64)
+  shortCodeDigest String    @unique @db.Char(64)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+  usedAt          DateTime? @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([expiresAt])
+}
+
+model QrVerificationLimit {
+  userId      String   @id @db.Uuid
+  windowStart DateTime @db.Timestamptz(3)
+  attempts    Int      @default(0)
 }
