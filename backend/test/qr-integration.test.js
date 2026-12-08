@@ -1,0 +1,329 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { PrismaClient } from '@prisma/client';
+
+import { issueQrTicket } from '../src/modules/qr/qr-service.js';
+import { verifyQrTicket } from '../src/modules/qr/qr-verification.js';
+import {
+  hashToken,
+  hashShortCode
+} from '../src/modules/qr/qr-token.js';
+
+const integration =
+  process.env.NODE_ENV === 'test' &&
+  Boolean(process.env.DATABASE_URL);
+
+test('QR security and atomic pickup in PostgreSQL',
+  { skip: !integration }, async t => {
+
+    const db = new PrismaClient();
+    const customerId = randomUUID();
+    const ownerId = randomUUID();
+    const strangerId = randomUUID();
+    const neighborhoodId = randomUUID();
+    const businessId = randomUUID();
+    const otherBusinessId = randomUUID();
+    const packageId = randomUUID();
+
+    const secret = 'qr-integration-test-secret-at-least-32-characters';
+
+    let now = Date.now();
+
+    const options = {
+      secret,
+      clock: () => now
+    };
+
+    const userIds = [
+      customerId,
+      ownerId,
+      strangerId
+    ];
+
+    t.after(async () => {
+      try {
+        await db.qrVerificationLimit.deleteMany({
+          where: { userId: { in: userIds } }
+        });
+
+        await db.qrTicket.deleteMany({
+          where: { order: { packageId } }
+        });
+
+        await db.order.deleteMany({
+          where: { packageId }
+        });
+
+        await db.package.deleteMany({
+          where: { id: packageId }
+        });
+
+        await db.business.deleteMany({
+          where: {
+            id: { in: [businessId, otherBusinessId] }
+          }
+        });
+
+        await db.neighborhood.deleteMany({
+          where: { id: neighborhoodId }
+        });
+
+        await db.user.deleteMany({
+          where: { id: { in: userIds } }
+        });
+      } finally {
+        await db.$disconnect();
+      }
+    });
+
+    await db.user.createMany({
+      data: [
+        {
+          id: customerId,
+          role: 'CUSTOMER',
+          phoneVerified: true
+        },
+        {
+          id: ownerId,
+          role: 'BUSINESS',
+          phoneVerified: true
+        },
+        {
+          id: strangerId,
+          role: 'BUSINESS',
+          phoneVerified: true
+        }
+      ]
+    });
+
+    await db.neighborhood.create({
+      data: {
+        id: neighborhoodId,
+        name: 'QR Test',
+        district: 'Test',
+        city: randomUUID(),
+        lat: 37,
+        lng: 35
+      }
+    });
+
+    const businessData = {
+      neighborhoodId,
+      name: 'QR Test Business',
+      category: 'MARKET',
+      address: 'Test',
+      lat: 37,
+      lng: 35,
+      status: 'APPROVED'
+    };
+
+    await db.business.createMany({
+      data: [
+        {
+          ...businessData,
+          id: businessId,
+          ownerId
+        },
+        {
+          ...businessData,
+          id: otherBusinessId,
+          ownerId: strangerId
+        }
+      ]
+    });
+
+    await db.package.create({
+      data: {
+        id: packageId,
+        businessId,
+        title: 'QR Test Package',
+        category: 'MARKET',
+        originalPrice: 2000,
+        price: 1000,
+        quantity: 20,
+        available: 10,
+        pickupStart: new Date(now - 60000),
+        pickupEnd: new Date(now + 3600000),
+        status: 'ACTIVE',
+        suspendable: true
+      }
+    });
+
+    const makeOrder = (
+      type = 'PURCHASE',
+      status = 'PAID'
+    ) => db.order.create({
+      data: {
+        userId: customerId,
+        packageId,
+        type,
+        status,
+        quantity: 1,
+        totalPrice: type === 'CLAIM' ? 0 : 1000,
+        reservationExpiresAt: new Date(now - 1000),
+        idempotencyKey: randomUUID()
+      }
+    });
+
+    const issue = (order, userId = customerId) =>
+      issueQrTicket(db, {
+        orderId: order.id,
+        userId
+      }, options);
+
+    const verify = (credential, userId = ownerId) =>
+      verifyQrTicket(db, {
+        userId,
+        ...credential
+      }, options);
+
+    const purchase = await makeOrder();
+
+    assert.equal(
+      (await issue(purchase, strangerId)).status,
+      404
+    );
+
+    const issued = await issue(purchase);
+    assert.equal(issued.status, 200);
+
+    const first = issued.body;
+
+    const stored = await db.qrTicket.findUnique({
+      where: { tokenDigest: hashToken(first.token) }
+    });
+
+    assert.ok(stored);
+    assert.notEqual(stored.tokenDigest, first.token);
+    assert.notEqual(stored.shortCodeDigest, first.shortCode);
+
+    assert.equal(
+      stored.shortCodeDigest,
+      hashShortCode(first.shortCode, secret)
+    );
+
+    assert.equal(
+      (await verify({ token: first.token }, strangerId)).status,
+      400
+    );
+
+    assert.equal(
+      (await verify({ token: first.token }, customerId)).status,
+      403
+    );
+
+    await db.business.update({
+      where: { id: businessId },
+      data: { status: 'PENDING' }
+    });
+
+    assert.equal(
+      (await verify({ token: first.token })).status,
+      403
+    );
+
+    await db.business.update({
+      where: { id: businessId },
+      data: { status: 'APPROVED' }
+    });
+
+    const renewed = await issue(purchase);
+    assert.equal(renewed.status, 200);
+
+    assert.equal(
+      (await verify({ token: first.token })).body.code,
+      'QR_EXPIRED'
+    );
+
+    const current = renewed.body;
+
+    const deliveries = await Promise.all([
+      verify({ token: current.token }),
+      verify({ shortCode: current.shortCode })
+    ]);
+
+    assert.deepEqual(
+      deliveries.map(result => result.status).sort(),
+      [200, 409]
+    );
+
+    assert.equal(
+      deliveries.find(result => result.status === 409).body.code,
+      'QR_ALREADY_USED'
+    );
+
+    const delivered = await db.order.findUnique({
+      where: { id: purchase.id }
+    });
+
+    assert.equal(delivered.status, 'PICKED_UP');
+    assert.ok(delivered.pickedUpAt);
+
+    assert.equal(
+      (await issue(purchase)).body.code,
+      'QR_ALREADY_USED'
+    );
+
+    const donation = await makeOrder('DONATION');
+    assert.equal((await issue(donation)).body.code, 'QR_INVALID');
+
+    const unpaid = await makeOrder(
+      'PURCHASE', 'PENDING_PAYMENT'
+    );
+
+    assert.equal(
+      (await issue(unpaid)).body.code,
+      'QR_INVALID'
+    );
+
+    const claim = await makeOrder('CLAIM');
+    const claimTicket = await issue(claim);
+    assert.equal(claimTicket.status, 200);
+
+    now += 121000;
+
+    assert.equal(
+      (await verify({
+        token: claimTicket.body.token
+      })).body.code,
+      'QR_EXPIRED'
+    );
+
+    const freshClaim = await issue(claim);
+
+    assert.equal(
+      (await verify({
+        shortCode: freshClaim.body.shortCode
+      })).status,
+      200
+    );
+
+    const stock = await db.package.findUnique({
+      where: { id: packageId }
+    });
+
+    assert.equal(stock.available, 10);
+
+    // Start a fresh rate-limit window.
+    now += 61000;
+
+    for (let i = 0; i < 10; i++) {
+      assert.equal(
+        (await verify({ shortCode: 'INVALID' })).status,
+        400
+      );
+    }
+
+    assert.equal(
+      (await verify({ shortCode: 'INVALID' })).status,
+      429
+    );
+
+    now += 61000;
+
+    assert.equal(
+      (await verify({ shortCode: 'INVALID' })).status,
+      400
+    );
+  });
