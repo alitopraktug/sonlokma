@@ -71,6 +71,12 @@ test('suspended meals carry over and claims are private and limited to one per I
     const claim = (index, key = randomUUID()) => post('/suspended/claim', index, key, { businessId });
     const list = async index => (await fetch(base + '/donations/me?limit=1', { headers: auth(index) })).json();
     const deviceToken = 'device-' + randomUUID();
+    const logoutToken = 'device-' + randomUUID();
+    const unregister = (token, headers = {}) => fetch(base + '/users/me/device-token', {
+      method: 'DELETE',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    });
     assert.equal((await post('/users/me/device-token', 0, randomUUID(), { token: deviceToken })).status, 204);
     assert.equal((await post('/users/me/device-token', 0, randomUUID(), { token: deviceToken })).status, 204);
     assert.equal(await db.pushDevice.count({ where: { userId: donorId } }), 1);
@@ -96,6 +102,8 @@ test('suspended meals carry over and claims are private and limited to one per I
         ({ businessId, donationOrderId: pending.id, createdAt: new Date(now) })) })
     ]);
 
+    assert.equal((await post('/users/me/device-token', 0, randomUUID(), { token: logoutToken })).status, 204);
+    const logoutDevice = await db.pushDevice.findUniqueOrThrow({ where: { token: logoutToken } });
     const oneKey = randomUUID();
     const firstResponse = await claim(1, oneKey);
     assert.equal(firstResponse.status, 201);
@@ -103,6 +111,14 @@ test('suspended meals carry over and claims are private and limited to one per I
     assert.equal(first.totalPrice, 0);
     assert.equal(first.status, 'PAID');
     assert.deepEqual(await (await claim(1, oneKey)).json(), first);
+    assert.equal(await db.claimNotification.count({ where: { claimOrderId: first.id } }), 2);
+    assert.equal((await unregister(logoutToken)).status, 401);
+    assert.equal((await unregister(' ', auth(0))).status, 400);
+    assert.equal((await unregister(logoutToken, auth(1))).status, 204);
+    assert.equal(await db.claimNotification.count({ where: { deviceId: logoutDevice.id } }), 1);
+    assert.equal((await unregister(logoutToken, auth(0))).status, 204);
+    assert.equal((await unregister(logoutToken, auth(0))).status, 204);
+    assert.equal(await db.pushDevice.findUnique({ where: { token: logoutToken } }), null);
     assert.equal(await db.claimNotification.count({ where: { claimOrderId: first.id } }), 1);
     assert.equal((await (await claim(1)).json()).code, 'CLAIM_LIMIT_REACHED');
     const summary = await list(0);
