@@ -19,6 +19,7 @@ class FakeSuspended implements SuspendedRepository {
   final claimKeys = <String>[];
   final donations = <(int, String)>[];
   final claimErrors = <ApiError>[];
+  final donateErrors = <ApiError>[];
 
   Order _order(String id, OrderType type, int qty, OrderStatus status) => Order(
         id: id,
@@ -45,6 +46,7 @@ class FakeSuspended implements SuspendedRepository {
     required String idempotencyKey,
   }) async {
     donations.add((quantity, idempotencyKey));
+    if (donateErrors.isNotEmpty) throw donateErrors.removeAt(0);
     return _order('don-1', OrderType.DONATION, quantity, OrderStatus.PENDING_PAYMENT);
   }
 }
@@ -186,6 +188,42 @@ void main() {
       await t.tap(find.byKey(const Key('donate_submit')));
       await t.pumpAndSettle();
       expect(repo.donations.single.$1, 9);
+      expect(find.text('order:don-1'), findsOneWidget);
+    });
+
+    testWidgets('askıdan alma 5xx sonrası aynı anahtarla, 4xx sonrası yeni anahtarla denenir',
+        (t) async {
+      await mount(t, detail());
+      repo.claimErrors.addAll(const [
+        ApiError(code: ApiErrorCode.unknown, statusCode: 503),
+        ApiError(code: ApiErrorCode.noSuspendedAvailable, statusCode: 409),
+      ]);
+      for (var i = 0; i < 3; i++) {
+        await t.tap(find.byKey(const Key('claim_button')));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('claim_confirm')));
+        await t.pumpAndSettle();
+      }
+      // 503 → belirsiz, aynı anahtar; 409 → kesin, sonraki deneme yeni anahtar.
+      expect(repo.claimKeys, ['key-1', 'key-1', 'key-2']);
+      expect(find.text('order:claim-1'), findsOneWidget);
+    });
+
+    testWidgets('bağış 5xx sonrası adet sorulmadan aynı adet ve anahtarla yinelenir', (t) async {
+      await mount(t, detail(suspendedAvailable: 0));
+      repo.donateErrors.add(const ApiError(code: ApiErrorCode.unknown, statusCode: 500));
+      await t.tap(find.byKey(const Key('donate_button')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('donate_plus')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('donate_submit')));
+      await t.pumpAndSettle();
+      expect(find.text('Bağışı tekrar dene (2)'), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('donate_button')));
+      await t.pumpAndSettle();
+      expect(find.byType(DonateSheet), findsNothing); // adet değiştirilemez
+      expect(repo.donations, [(2, 'key-1'), (2, 'key-1')]);
       expect(find.text('order:don-1'), findsOneWidget);
     });
   });
