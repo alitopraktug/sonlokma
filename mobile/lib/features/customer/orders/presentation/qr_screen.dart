@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/notifications/push_events.dart';
 import '../../../../core/router/app_router.dart';
+import 'delivery_receipt.dart';
 import 'orders_providers.dart';
 import 'qr_controller.dart';
 
@@ -84,7 +84,7 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Teslim QR kodu'),
+        title: const Text('Teslim Fişi'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           // Checkout'tan context.go ile gelindiyse geri yığını yok → siparişlere git.
@@ -92,7 +92,7 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
         ),
       ),
       body: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ticket == null
               ? (async.hasError
@@ -107,33 +107,12 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
                     ])
                   : const CircularProgressIndicator())
               : Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (order != null) ...[
-                    Text(order.businessName ?? '', style: t.textTheme.titleMedium),
-                    Text(order.packageTitle ?? '', style: t.textTheme.bodyMedium),
-                    const SizedBox(height: 16),
-                  ],
-                  // QR her zaman beyaz zeminde: koyu temada da okunabilsin.
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: QrImageView(
-                        key: const Key('qr_image'),
-                        data: ticket.token,
-                        size: 260,
-                        backgroundColor: Colors.white,
-                        errorCorrectionLevel: QrErrorCorrectLevel.M,
-                      ),
-                    ),
-                  ),
+                  // Sipariş bilgisi gelene kadar fiş yerine bekleme; fiş yarım görünmesin.
+                  order == null
+                      ? const CircularProgressIndicator()
+                      : DeliveryReceipt(order: order, ticket: ticket),
                   const SizedBox(height: 12),
-                  SelectableText(ticket.shortCode,
-                      key: const Key('qr_short_code'),
-                      style: t.textTheme.headlineSmall
-                          ?.copyWith(fontFamily: 'IBM Plex Mono', letterSpacing: 4)),
-                  const SizedBox(height: 12),
-                  Text('Kodu işletmedeki görevliye okut.', style: t.textTheme.titleSmall),
+                  Text('Fişi işletmedeki görevliye okut.', style: t.textTheme.titleSmall),
                   const SizedBox(height: 4),
                   Text('Kod güvenlik için otomatik yenilenir ve tek kullanımlıktır.',
                       textAlign: TextAlign.center, style: t.textTheme.bodySmall),
