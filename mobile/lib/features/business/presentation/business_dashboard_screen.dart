@@ -35,11 +35,9 @@ class BusinessPendingScreen extends StatelessWidget {
   const BusinessPendingScreen({
     super.key,
     required this.title,
-    this.returnToPackages = false,
   });
 
   final String title;
-  final bool returnToPackages;
 
   @override
   Widget build(BuildContext context) => BusinessSection(
@@ -49,13 +47,6 @@ class BusinessPendingScreen extends StatelessWidget {
         title: 'Henüz kullanılamıyor',
         message: 'Bu bölüm sonraki geliştirme aşamasında hazırlanacak.',
       ),
-      if (returnToPackages) ...[
-        const SizedBox(height: AppSizes.space2),
-        BusinessAction(
-          label: 'Paketlere dön',
-          onPressed: () => context.go(BusinessDestination.packages.path),
-        ),
-      ],
     ],
   );
 }
