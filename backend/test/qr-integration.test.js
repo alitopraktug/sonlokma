@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 
@@ -82,16 +82,19 @@ test('QR security and atomic pickup in PostgreSQL',
         {
           id: customerId,
           role: 'CUSTOMER',
+          phone: '+905' + String(randomInt(100000000, 1000000000)),
           phoneVerified: true
         },
         {
           id: ownerId,
           role: 'BUSINESS',
+          phone: '+905' + String(randomInt(100000000, 1000000000)),
           phoneVerified: true
         },
         {
           id: strangerId,
           role: 'BUSINESS',
+          phone: '+905' + String(randomInt(100000000, 1000000000)),
           phoneVerified: true
         }
       ]
