@@ -416,8 +416,13 @@ paths:
   # ── QR teslim (Yusuf) ──────────────────────────────────────────────────────
   /orders/{id}/qr:
     get:
+      x-contract-change: true
       tags: [qr]
       summary: Kısa ömürlü QR token + elle girilebilir kısa kod. Süresi dolmadan yenilenir.
+      description: |
+        QR_INVALID (409): Siparis teslimata uygun degil.
+        QR_EXPIRED (409): Teslimat veya kod suresi dolmus.
+        QR_ALREADY_USED (409): Siparis zaten teslim edilmis.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -432,12 +437,23 @@ paths:
                   token: { type: string }
                   shortCode: { type: string, example: K7M2Q9 }
                   expiresAt: { type: string, format: date-time }
-        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { description: NOT_FOUND, $ref: '#/components/responses/Error' }
+        '409': { description: QR_INVALID veya QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
+        '503': { description: SERVICE_UNAVAILABLE, $ref: '#/components/responses/Error' }
 
   /business/orders/verify-qr:
     post:
+      x-contract-change: true
       tags: [qr]
       summary: İşletme QR veya kısa kodu okutur; sipariş PICKED_UP olur.
+      description: |
+        QR_INVALID (400): Gecersiz kod, hatali istek, baska
+        isletmeye ait kod veya teslimat araligi henuz baslamamis.
+        QR_INVALID (409): Siparis teslimata uygun degil.
+        QR_EXPIRED (409): Kodun suresi dolmus veya kod yenilenmis.
+        QR_ALREADY_USED (409): Kod kullanilmis veya siparis teslim edilmis.
+        RATE_LIMITED (429): Isletme hesabinin deneme siniri asilmis.
       requestBody:
         required: true
         content:
@@ -457,7 +473,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400': { description: QR_INVALID, $ref: '#/components/responses/Error' }
-        '409': { description: QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { description: FORBIDDEN, $ref: '#/components/responses/Error' }
+        '409': { description: QR_INVALID veya QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
+        '429': { description: RATE_LIMITED, $ref: '#/components/responses/Error' }
+        '503': { description: SERVICE_UNAVAILABLE, $ref: '#/components/responses/Error' }
 
   # ── İşletme paketleri (Siret endpoint + Yusuf ekran) ───────────────────────
   /business/packages:
@@ -593,6 +613,8 @@ components:
         - QR_INVALID
         - QR_EXPIRED
         - QR_ALREADY_USED
+        - SERVICE_UNAVAILABLE
+        - RATE_LIMITED
 
     Phone: { type: string, description: E.164, pattern: '^\+[1-9][0-9]{7,14}$', example: '+905321234567' }
     Role: { type: string, enum: [CUSTOMER, BUSINESS, ADMIN], default: CUSTOMER }
