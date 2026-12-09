@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/notifications/push_events.dart';
 import '../../../../core/router/app_router.dart';
+import '../domain/order.dart';
 import 'delivery_receipt.dart';
 import 'orders_providers.dart';
 import 'qr_controller.dart';
@@ -107,9 +109,9 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
                     ])
                   : const CircularProgressIndicator())
               : Column(mainAxisSize: MainAxisSize.min, children: [
-                  // Sipariş bilgisi gelene kadar fiş yerine bekleme; fiş yarım görünmesin.
+                  // Sipariş detayı yüklenmezse (bekleme ya da hata) QR ve kısa kod yine görünsün.
                   order == null
-                      ? const CircularProgressIndicator()
+                      ? _PlainQr(ticket: ticket)
                       : DeliveryReceipt(order: order, ticket: ticket),
                   const SizedBox(height: 12),
                   Text('Fişi işletmedeki görevliye okut.', style: t.textTheme.titleSmall),
@@ -127,4 +129,23 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
       ),
     );
   }
+}
+
+/// Sipariş detayı gelmediğinde kullanılan sade görünüm: teslim için QR ve kısa kod yeterli.
+class _PlainQr extends StatelessWidget {
+  const _PlainQr({required this.ticket});
+  final QrTicket ticket;
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.all(12),
+          child: QrImageView(key: const Key('qr_image'), data: ticket.token, size: 220),
+        ),
+        const SizedBox(height: 12),
+        SelectableText(ticket.shortCode,
+            key: const Key('qr_short_code'),
+            style: Theme.of(context).textTheme.headlineSmall),
+      ]);
 }
