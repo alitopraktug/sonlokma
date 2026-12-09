@@ -22,6 +22,7 @@ test('suspended meals carry over and claims are private and limited to one per I
     const neighborhoodId = randomUUID();
     const businessId = randomUUID();
     const packageId = randomUUID();
+    const nextPackageId = randomUUID();
     const phone = randomInt(100_000_000, 999_999_995);
     let now = Date.parse('2026-12-04T20:59:30Z');
 
@@ -55,7 +56,7 @@ test('suspended meals carry over and claims are private and limited to one per I
       name: 'Test Firm', category: 'MARKET', status: 'APPROVED', address: 'Test', lat: 37, lng: 35 } });
     await db.package.create({ data: { id: packageId, businessId, title: 'Test Pack',
       category: 'MARKET', originalPrice: 2000, price: 1000, quantity: 2, available: 2, suspendable: true,
-      pickupStart: new Date(now), pickupEnd: new Date(now + 180 * 60_000) } });
+      pickupStart: new Date(now - 180 * 60_000), pickupEnd: new Date(now + 30_000) } });
 
     const tokens = await Promise.all(users.map(id => new SignJWT({ role: 'CUSTOMER' })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' }).setSubject(id).setIssuer('sonlokma')
@@ -102,6 +103,7 @@ test('suspended meals carry over and claims are private and limited to one per I
     const first = await firstResponse.json();
     assert.equal(first.totalPrice, 0);
     assert.equal(first.status, 'PAID');
+    assert.equal(first.packageId, packageId);
     assert.deepEqual(await (await claim(1, oneKey)).json(), first);
     assert.equal(await db.claimNotification.count({ where: { claimOrderId: first.id } }), 1);
     assert.equal((await (await claim(1)).json()).code, 'CLAIM_LIMIT_REACHED');
@@ -114,11 +116,26 @@ test('suspended meals carry over and claims are private and limited to one per I
     assert.equal((await list(2)).total, 0);
 
     now += 60_000;
+    const noPickupSlot = await claim(1);
+    assert.equal(noPickupSlot.status, 409);
+    assert.equal((await noPickupSlot.json()).code, 'NO_SUSPENDED_AVAILABLE');
+    assert.equal((await list(0)).pending, 1);
+
+    const nextPickupEnd = new Date(now + 180 * 60_000);
+    await db.package.create({ data: { id: nextPackageId, businessId, title: 'Next pickup package',
+      category: 'MARKET', originalPrice: 2000, price: 1000, quantity: 2, available: 2, suspendable: true,
+      pickupStart: new Date(now), pickupEnd: nextPickupEnd } });
+
     const race = await Promise.all([claim(1), claim(2)]);
     assert.deepEqual(race.map(response => response.status).sort(), [201, 409]);
+    const carriedClaim = await race.find(response => response.status === 201).json();
+    assert.equal(carriedClaim.packageId, nextPackageId);
+    assert.equal(carriedClaim.reservationExpiresAt, nextPickupEnd.toISOString());
+    const carriedMeal = await db.suspendedMeal.findUniqueOrThrow({ where: { claimOrderId: carriedClaim.id } });
+    assert.equal(carriedMeal.donationOrderId, pending.id);
     assert.equal((await list(0)).claimed, 2);
     assert.equal((await db.package.findUnique({ where: { id: packageId } })).available, 0);
-    assert.equal(await db.order.count({ where: { packageId, type: 'CLAIM' } }), 2);
+    assert.equal(await db.order.count({ where: { packageId: { in: [packageId, nextPackageId] }, type: 'CLAIM' } }), 2);
     const jobs = await db.claimNotification.findMany({ where: { recipientId: donorId } });
     assert.equal(jobs.length, 2);
     const sent = [];
