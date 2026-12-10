@@ -1,0 +1,78 @@
+name: catalog benchmark
+
+on:
+  pull_request:
+    paths:
+      - 'load-tests/**'
+      - '.github/workflows/catalog-benchmark.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sonlokma
+          POSTGRES_PASSWORD: benchmark_database
+          POSTGRES_DB: sonlokma_loadtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U sonlokma -d sonlokma_loadtest'
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://sonlokma:benchmark_database@127.0.0.1:5432/sonlokma_loadtest
+      SONLOKMA_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '1.4.2'
+      - name: Install backend and migrate database
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+      - name: Seed benchmark catalog
+        run: >-
+          docker exec -i '${{ job.services.postgres.id }}'
+          psql -v ON_ERROR_STOP=1 -U sonlokma -d sonlokma_loadtest
+          < load-tests/seed-catalog.sql
+      - name: Run local catalog benchmark
+        shell: bash
+        run: |
+          export NODE_ENV=development OTP_SECRET="$(openssl rand -hex 32)" JWT_SECRET="$(openssl rand -hex 32)"
+          backend_log=$(mktemp)
+          node backend/src/server.js >"$backend_log" 2>&1 &
+          backend_pid=$!
+          trap 'kill "$backend_pid" 2>/dev/null || true; rm -f "$backend_log"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 4 -fsS "$SONLOKMA_BASE_URL/health"
+          curl -fsS "$SONLOKMA_BASE_URL/docs/" | grep -F 'Scalar.createApiReference' >/dev/null
+          curl -fsS "$SONLOKMA_BASE_URL/docs/openapi.yaml" | grep -F 'openapi:' >/dev/null
+          auth_url="$SONLOKMA_BASE_URL/api/v1/auth/otp"
+          curl -fsS "$auth_url/send" -H 'Content-Type: application/json' -d '{"phone":"+12025550123"}'
+          otp=$(sed -nE 's/^\[.* SMS\].* ([0-9]{6})$/\1/p' "$backend_log" | tail -n 1)
+          [[ "$otp" =~ ^[0-9]{6}$ ]]
+          login_body=$(jq -nc --arg code "$otp" '{phone:"+12025550123",code:$code,name:"Benchmark Customer",kvkkAccepted:true}')
+          SONLOKMA_ACCESS_TOKEN=$(curl -fsS "$auth_url/verify" -H 'Content-Type: application/json' -d "$login_body" | jq -er '.accessToken')
+          export SONLOKMA_ACCESS_TOKEN
+          k6 run --no-color load-tests/catalog.js | tee catalog-benchmark.txt
+      - name: Publish benchmark summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f catalog-benchmark.txt ]]; then
+            { echo '## Catalog benchmark'; echo '```text'; cat catalog-benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
