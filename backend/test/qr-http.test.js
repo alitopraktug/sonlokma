@@ -352,7 +352,7 @@ test('QR endpoints through HTTP and PostgreSQL',
 
       await error(
         await verify({ shortCode: 'INVALID' }),
-        429, 'QR_INVALID'
+        429, 'RATE_LIMITED'
       );
 
       now += 61000;

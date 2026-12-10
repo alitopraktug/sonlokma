@@ -66,7 +66,7 @@ export async function verifyQrTicket(
       now.getTime() - limit.windowStart.getTime() >= WINDOW_MS;
 
     if (!reset && limit.attempts >= MAX_ATTEMPTS) {
-      return qrError(429, 'QR_INVALID', 'Cok fazla deneme.');
+      return qrError(429, 'RATE_LIMITED', 'Cok fazla deneme.');
     }
 
     await tx.qrVerificationLimit.upsert({

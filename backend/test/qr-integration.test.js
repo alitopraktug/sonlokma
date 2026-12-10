@@ -318,10 +318,9 @@ test('QR security and atomic pickup in PostgreSQL',
       );
     }
 
-    assert.equal(
-      (await verify({ shortCode: 'INVALID' })).status,
-      429
-    );
+    const limited = await verify({ shortCode: 'INVALID' });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.body.code, 'RATE_LIMITED');
 
     now += 61000;
 
