@@ -24,7 +24,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd 'pg_isready -U sonlokma -d sonlokma_loadtest'
+          --health-cmd "pg_isready -U sonlokma -d sonlokma_loadtest"
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql://sonlokma:benchmark_database@127.0.0.1:5432/sonlokma_loadtest
@@ -76,3 +76,16 @@ jobs:
           if [[ -f catalog-benchmark.txt ]]; then
             { echo '## Catalog benchmark'; echo '```text'; cat catalog-benchmark.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Verify clean Compose startup
+        env:
+          BACKEND_PORT: '39027'
+          POSTGRES_PASSWORD: compose_startup_check
+        shell: bash
+        run: |
+          compose() { docker compose --project-name catalog-compose-check "$@"; }
+          trap 'compose down --volumes' EXIT
+          compose config --quiet
+          compose up --build --wait
+          curl -fsS http://127.0.0.1:39027/health | jq -e '.status == "ok"'
+          curl -fsS http://127.0.0.1:39027/docs/ | grep -F 'Scalar.createApiReference' >/dev/null
+          curl -fsS http://127.0.0.1:39027/docs/openapi.yaml | grep -F 'openapi:' >/dev/null
