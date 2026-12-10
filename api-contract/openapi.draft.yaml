@@ -549,6 +549,8 @@ paths:
     get:
       x-contract-change: true
       tags: [admin]
+      security:
+        - bearer: []
       summary: İnceleme bekleyen işletmeleri listeler. Doğrulanmış ADMIN oturumu gerekir.
       parameters:
         - name: cursor
@@ -571,15 +573,18 @@ paths:
                     items: { $ref: '#/components/schemas/AdminBusinessReview' }
                   nextCursor: { type: string, format: uuid, nullable: true }
         '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/AdminUnauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '503': { $ref: '#/components/responses/AdminUnavailable' }
 
   /admin/businesses/{id}/decision:
     post:
       x-contract-change: true
       tags: [admin]
+      security:
+        - bearer: []
       summary: Bekleyen işletme için karar verir. Doğrulanmış ADMIN oturumu gerekir.
-      description: Bir işletmeye yalnızca PENDING durumundayken karar verilebilir.
+      description: Karar yalnızca PENDING durumunda kaydedilir. Durum değişikliği ve denetim kaydı birlikte commit edilir.
       parameters:
         - name: id
           in: path
@@ -602,14 +607,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AdminBusinessReview' }
         '400': { $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '403': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/AdminUnauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
         '404': { $ref: '#/components/responses/Error' }
         '409':
           description: BUSINESS_ALREADY_REVIEWED. İşletme artık PENDING durumda değil.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/AdminUnavailable' }
 
 components:
   securitySchemes:
@@ -629,6 +635,22 @@ components:
   responses:
     Error:
       description: Hata
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    AdminUnauthorized:
+      description: "UNAUTHORIZED: Geçerli bearer oturumu gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminForbidden:
+      description: "FORBIDDEN: Aktif, telefonu doğrulanmış ADMIN hesabı gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminUnavailable:
+      description: "SERVICE_UNAVAILABLE: Oturum, veri tabanı veya denetim kaydı işlemi tamamlanamadı."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -658,6 +680,7 @@ components:
         - UNAUTHORIZED
         - FORBIDDEN
         - BUSINESS_ALREADY_REVIEWED
+        - SERVICE_UNAVAILABLE
         - NOT_FOUND
         - OUT_OF_STOCK
         - RESERVATION_EXPIRED
