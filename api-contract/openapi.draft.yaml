@@ -751,6 +751,8 @@ components:
       type: object
       additionalProperties: false
       description: >
+        Telefon oturum sahibinin doğrulanmış hesabından alınır. Ödeme tutarı
+        siparişte kayıtlı totalPrice değeridir (kuruş). İstemci bu iki alanı göndermez.
         Alanlar yalnızca eksik gerçek bilgileri tamamlamak içindir. Gerekli bilgi
         eksikse sunucu 400 döndürür. Kimlik bilgisi ve elden teslim adresi için
         zorunluluklar iyzico teyidiyle kesinleşir. TCKN veritabanına veya loglara yazılmaz.
