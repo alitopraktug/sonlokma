@@ -70,7 +70,7 @@ Başkasının klasöründe değişiklik gerekiyorsa o kişiyi PR'a reviewer olar
 
 | Klasör | Sahibi |
 |---|---|
-| `mobile/lib/core/`, `mobile/lib/features/customer/` (eski `student/`), mobil testler, `docs/design/`, `web/` | Toprak (@alitopraktug) |
+| `mobile/lib/core/`, `mobile/lib/features/customer/`, mobil testler, `docs/design/`, `web/` | Toprak (@alitopraktug) |
 | `backend/` (payments ve qr hariç), `load-tests/`, API dokümanı (Scalar), İngilizce README | Siret (@siretulasli) |
 | `mobile/lib/features/business/`, `backend/src/modules/payments/`, `backend/src/modules/qr/`, `admin/`, `.github/workflows/`, Docker, deployment | Yusuf (@RuzgarTugtek) |
 

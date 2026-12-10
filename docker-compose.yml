@@ -14,15 +14,30 @@ services:
       retries: 12
       start_period: 10s
 
+  migrate:
+    build:
+      context: ./backend
+      target: migrate
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://sonlokma:${POSTGRES_PASSWORD}@db:5432/sonlokma}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build: ./backend
     init: true
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
+      NODE_ENV: development
       PORT: "3000"
-      DATABASE_URL: "postgresql://sonlokma:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env}@db:5432/sonlokma"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://sonlokma:${POSTGRES_PASSWORD}@db:5432/sonlokma}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the root .env}
+      OTP_SECRET: ${OTP_SECRET:-}
+      QR_SECRET: ${QR_SECRET:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-3000}:3000"
     healthcheck:

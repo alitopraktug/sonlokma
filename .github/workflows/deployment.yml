@@ -1,0 +1,48 @@
+name: deployment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.env.example'
+      - 'docker-compose*.yml'
+      - '.github/workflows/deployment.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: sonlokma-ci
+      POSTGRES_PASSWORD: disposable_ci_password
+      DATABASE_URL: postgresql://sonlokma:disposable_ci_password@db:5432/sonlokma
+      JWT_SECRET: disposable_ci_jwt_value_only_32_chars
+      QR_SECRET: disposable_ci_qr_value_only_32_chars
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose files
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
+      - name: Build and start isolated PostgreSQL and backend
+        run: docker compose -f docker-compose.yml -f docker-compose.staging.yml up --build --wait --wait-timeout 180
+      - name: Verify runtime, schema, health and Scalar
+        run: |
+          docker compose exec -T backend node -e "if (!process.version.startsWith('v22.') || process.getuid() === 0) process.exit(1)"
+          docker compose exec -T backend sh -c 'test ! -e node_modules/.bin/prisma'
+          docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
+      - name: Verify volume after PostgreSQL restart
+        run: |
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
+          docker compose restart db
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml up --wait --wait-timeout 120
+          test "$(docker compose exec -T db psql -XAt -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT value FROM deployment_probe;')" = 13
+      - name: Remove isolated services and volume
+        if: always()
+        run: docker compose down --volumes --remove-orphans

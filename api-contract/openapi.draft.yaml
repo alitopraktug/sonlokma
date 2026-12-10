@@ -152,6 +152,23 @@ paths:
       responses:
         '204': { description: Kaydedildi }
         '401': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [users]
+      summary: Bu hesaba bağlı FCM cihaz kaydını kaldır
+      description: Oturum kapatılırken erişim tokenı silinmeden önce çağrılır. İstek aynı cihaz tokenı ile güvenle tekrarlanabilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 4096, pattern: '^\S+$' }
+      responses:
+        '204': { description: Bu hesaba ait cihaz kaydı kaldırıldı veya zaten yok }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
 
   # ── Mahalle (Siret) ────────────────────────────────────────────────────────
   /neighborhoods:

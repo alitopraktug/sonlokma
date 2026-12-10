@@ -1,11 +1,30 @@
 import express from 'express';
+import { PrismaClient } from '@prisma/client';
 
 import { docs } from './docs/routes.js';
+
+import { createRefreshRouter } from './modules/auth/refresh-routes.js';
+import { createOtpRouter } from './modules/auth/otp-routes.js';
+import { createAccessTokenMiddleware } from './modules/auth/access-token.js';
+import { createCatalogRouter } from './modules/catalog/catalog-routes.js';
+import { createOrdersRouter } from './modules/orders/order-routes.js';
+import { createSuspendedMealsRouter } from './modules/suspended-meals/suspended-meals-routes.js';
+import { createPushDevicesRouter } from './modules/notifications/push-devices-routes.js';
 
 export const app = express();
 app.disable('x-powered-by');
 
 app.use('/docs', docs);
+app.use('/api/v1/auth/otp', createOtpRouter());
+app.use('/api/v1/auth', createRefreshRouter());
+
+export const db = new PrismaClient();
+const authenticate = createAccessTokenMiddleware(db);
+app.use('/api/v1', createCatalogRouter(db, authenticate));
+app.use('/api/v1/orders', createOrdersRouter(db, authenticate));
+app.use('/api/v1/users/me', createPushDevicesRouter(db, authenticate));
+app.use('/api/v1', createSuspendedMealsRouter(db, authenticate,
+  createAccessTokenMiddleware(db, undefined, { unverifiedStatus: 403 })));
 
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok' });
