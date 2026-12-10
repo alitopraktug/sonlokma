@@ -545,6 +545,72 @@ paths:
         '202': { description: Başvuru alındı (PENDING) }
         '400': { $ref: '#/components/responses/Error' }
 
+  /admin/businesses/pending:
+    get:
+      x-contract-change: true
+      tags: [admin]
+      summary: İnceleme bekleyen işletmeleri listeler. Doğrulanmış ADMIN oturumu gerekir.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Kimlik sırasına göre bekleyen işletmeler
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminBusinessReview' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /admin/businesses/{id}/decision:
+    post:
+      x-contract-change: true
+      tags: [admin]
+      summary: Bekleyen işletme için karar verir. Doğrulanmış ADMIN oturumu gerekir.
+      description: Bir işletmeye yalnızca PENDING durumundayken karar verilebilir.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+      responses:
+        '200':
+          description: Kaydedilen karar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBusinessReview' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: BUSINESS_ALREADY_REVIEWED. İşletme artık PENDING durumda değil.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -568,6 +634,16 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    AdminBusinessReview:
+      type: object
+      required: [id, name, category, address, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        address: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+
     Error:
       type: object
       required: [code, message]
@@ -581,6 +657,7 @@ components:
         - VALIDATION_ERROR
         - UNAUTHORIZED
         - FORBIDDEN
+        - BUSINESS_ALREADY_REVIEWED
         - NOT_FOUND
         - OUT_OF_STOCK
         - RESERVATION_EXPIRED
