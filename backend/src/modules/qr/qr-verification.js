@@ -86,23 +86,39 @@ export async function verifyQrTicket(
 
     const candidate = await tx.qrTicket.findUnique({
       where,
-      select: { id: true, orderId: true }
+      select: { id: true, orderId: true, order: { select: { packageId: true } } }
     });
 
     if (!candidate) return invalid();
 
-    const [locked] = await tx.$queryRaw`
-      SELECT o.id
-      FROM "Order" o
-      JOIN "Package" p ON p.id = o."packageId"
+    // Checkout and reservation updates lock Package before Order.
+    // A joined row-lock query can lock Order while it is waiting on Package.
+    const [pack] = await tx.$queryRaw`
+      SELECT p."businessId"
+      FROM "Package" p
       JOIN "Business" b ON b.id = p."businessId"
-      WHERE o.id = ${candidate.orderId}::uuid
+      WHERE p.id = ${candidate.order.packageId}::uuid
         AND b."ownerId" = ${userId}::uuid
         AND b.status = 'APPROVED'
-      FOR UPDATE OF o
-      FOR SHARE OF p, b
+      FOR SHARE OF p
     `;
+    if (!pack) return invalid();
 
+    const [business] = await tx.$queryRaw`
+      SELECT id FROM "Business"
+      WHERE id = ${pack.businessId}::uuid
+        AND "ownerId" = ${userId}::uuid
+        AND status = 'APPROVED'
+      FOR SHARE
+    `;
+    if (!business) return invalid();
+
+    const [locked] = await tx.$queryRaw`
+      SELECT id FROM "Order"
+      WHERE id = ${candidate.orderId}::uuid
+        AND "packageId" = ${candidate.order.packageId}::uuid
+      FOR UPDATE
+    `;
     if (!locked) return invalid();
 
     const ticket = await tx.qrTicket.findUnique({

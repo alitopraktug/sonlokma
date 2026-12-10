@@ -219,10 +219,10 @@ test('QR security and atomic pickup in PostgreSQL',
         reservePaymentAttempt(paymentDb, { orderId: order.id, userId: customerId }),
         { code: 'CHECKOUT_UNAVAILABLE' }
       );
-      const verification = verifyQrTicket(qrDb, {
+      const verification = paymentHasPackage.promise.then(() => verifyQrTicket(qrDb, {
         userId: ownerId,
         token: issuedTicket.body.token
-      }, options);
+      }, options));
       // Observe the real PostgreSQL wait chain before probing the order lock.
       try {
         await Promise.race([
