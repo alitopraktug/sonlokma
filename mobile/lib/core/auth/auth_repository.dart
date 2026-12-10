@@ -82,10 +82,26 @@ class AuthRepository {
     return AppUser.fromJson(me);
   }
 
-  Future<void> registerDeviceToken(String fcmToken) =>
-      _api.post<dynamic>('/users/me/device-token', data: {'token': fcmToken});
+  /// Son kaydedilen FCM token'ı; çıkışta bu cihazın kaydını silmek için tutulur.
+  String? _deviceToken;
 
-  Future<void> logout() => _storage.clear();
+  Future<void> registerDeviceToken(String fcmToken) async {
+    await _api.post<dynamic>('/users/me/device-token', data: {'token': fcmToken});
+    _deviceToken = fcmToken;
+  }
+
+  /// Çıkışta önce cihaz kaydı silinir (erişim token'ı hâlâ geçerliyken), sonra oturum temizlenir.
+  /// Kayıt silinemezse (ağ yok vb.) çıkış yine de tamamlanır.
+  Future<void> logout() async {
+    final token = _deviceToken;
+    if (token != null) {
+      try {
+        await _api.delete<dynamic>('/users/me/device-token', data: {'token': token});
+        _deviceToken = null;
+      } catch (_) {/* sunucu geçersiz token'ı zamanla temizler */}
+    }
+    await _storage.clear();
+  }
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(
