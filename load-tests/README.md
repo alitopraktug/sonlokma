@@ -35,3 +35,19 @@ The [catalog benchmark workflow](../.github/workflows/catalog-benchmark.yml) run
    ```
 
 The API origin defaults to `http://127.0.0.1:3000`. Set `SONLOKMA_BASE_URL` if your local backend uses another port. The scenario accepts only a loopback HTTP origin.
+
+## Baseline results · 10 December 2026
+
+[GitHub Actions run 48493985520](https://github.com/alitopraktug/sonlokma/actions/runs/48493985520) used an Ubuntu runner, Node.js 22, PostgreSQL 16, and k6 1.4.2. The benchmark and the separate clean Docker Compose startup check both passed.
+
+| Metric | Result |
+| --- | ---: |
+| Virtual users and duration | 10 for 30 s |
+| HTTP requests | 602 at 19.83 requests/s |
+| HTTP request failure rate | 0/602 (0.00%) |
+| Response checks passed | 600/600 (100.00%) |
+| Neighborhood search p95 | 8.56 ms |
+| Nearby package listing p95 | 10.52 ms |
+| Overall p95 | 9.94 ms |
+
+The request total includes one preflight call to each endpoint. The measured workload covers loopback reads with seeded data. Production measurements should use representative catalog data and network conditions.
