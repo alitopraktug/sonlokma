@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID, randomInt } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { PrismaClient } from '@prisma/client';
 
+import { reservePaymentAttempt } from '../src/modules/payments/payment-store.js';
 import { issueQrTicket } from '../src/modules/qr/qr-service.js';
 import { verifyQrTicket } from '../src/modules/qr/qr-verification.js';
 import {
@@ -180,6 +182,82 @@ test('QR security and atomic pickup in PostgreSQL',
         userId,
         ...credential
       }, options);
+
+    await t.test('QR waits for the payment package lock without locking the order', async () => {
+      const order = await makeOrder();
+      const issuedTicket = await issue(order);
+      assert.equal(issuedTicket.status, 200);
+
+      const paymentHasPackage = Promise.withResolvers();
+      const releasePayment = Promise.withResolvers();
+      const qrConnection = Promise.withResolvers();
+      const paymentDb = {
+        $transaction: callback => db.$transaction(async tx => {
+          const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+          return callback({
+            ...tx,
+            $queryRaw: async (sql, ...values) => {
+              const rows = await tx.$queryRaw(sql, ...values);
+              if (sql.join('').includes('FROM "Package"') && sql.join('').includes('FOR UPDATE')) {
+                paymentHasPackage.resolve(pid);
+                await releasePayment.promise;
+              }
+              return rows;
+            }
+          });
+        }, { timeout: 15000 })
+      };
+      const qrDb = {
+        $transaction: (callback, options) => db.$transaction(async tx => {
+          const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+          qrConnection.resolve(pid);
+          return callback(tx);
+        }, { ...options, timeout: 15000 })
+      };
+
+      const payment = assert.rejects(
+        reservePaymentAttempt(paymentDb, { orderId: order.id, userId: customerId }),
+        { code: 'CHECKOUT_UNAVAILABLE' }
+      );
+      const verification = verifyQrTicket(qrDb, {
+        userId: ownerId,
+        token: issuedTicket.body.token
+      }, options);
+      // Observe the real PostgreSQL wait chain before probing the order lock.
+      try {
+        await Promise.race([
+          (async () => {
+            const [paymentPid, qrPid] = await Promise.all([
+              paymentHasPackage.promise, qrConnection.promise
+            ]);
+            const deadline = Date.now() + 5000;
+            while (Date.now() < deadline) {
+              const [{ waiting }] = await db.$queryRaw`
+                SELECT ${paymentPid}::int = ANY(pg_blocking_pids(${qrPid}::int)) AS waiting
+              `;
+              if (waiting) return;
+              await delay(20);
+            }
+            assert.fail('QR did not wait on the payment transaction');
+          })(),
+          payment.then(() => assert.fail('Payment completed before QR waited')),
+          verification.then(() => assert.fail('QR completed before waiting for payment'))
+        ]);
+
+        const [unlocked] = await db.$queryRaw`
+          SELECT id FROM "Order" WHERE id = ${order.id}::uuid FOR UPDATE NOWAIT
+        `;
+        assert.equal(unlocked.id, order.id);
+      } finally {
+        releasePayment.resolve();
+        await Promise.allSettled([payment, verification]);
+      }
+
+      await payment;
+      assert.equal((await verification).status, 200);
+      assert.equal((await verify({ token: issuedTicket.body.token })).body.code, 'QR_ALREADY_USED');
+      now += 61000;
+    });
 
     const purchase = await makeOrder();
 
