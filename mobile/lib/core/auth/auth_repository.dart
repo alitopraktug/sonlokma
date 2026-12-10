@@ -83,7 +83,7 @@ class AuthRepository {
   }
 
   Future<void> registerDeviceToken(String fcmToken) =>
-      _api.post<dynamic>('/users/me/device-token', data: {'fcmToken': fcmToken});
+      _api.post<dynamic>('/users/me/device-token', data: {'token': fcmToken});
 
   Future<void> logout() => _storage.clear();
 }
