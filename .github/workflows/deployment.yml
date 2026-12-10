@@ -33,8 +33,8 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.staging.yml up --build --wait --wait-timeout 180
       - name: Verify runtime, schema, health and Scalar
         run: |
-          docker compose exec -T backend node -e "if (!process.version.startsWith('v22.') || process.getuid() === 0) process.exit(1)"
-          docker compose exec -T backend sh -c 'test ! -e node_modules/.bin/prisma'
+          docker compose exec -T backend node -e "if (!process.version.startsWith('v22.') || process.getuid() === 0) throw new Error('Expected Node 22 and a non-root UID')"
+          docker compose exec -T backend sh -c 'test ! -e node_modules/.bin/prisma || { echo Prisma CLI found in runtime image; exit 1; }'
           docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
       - name: Verify volume after PostgreSQL restart

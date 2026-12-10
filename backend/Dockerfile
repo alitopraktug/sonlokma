@@ -17,7 +17,8 @@ USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
 FROM dependencies AS production-dependencies
-RUN npm prune --omit=dev --no-audit --no-fund
+RUN npm prune --omit=dev --omit=peer --no-audit --no-fund \
+    && rm -rf node_modules/prisma node_modules/.bin/prisma
 
 FROM base AS runtime
 ENV NODE_ENV=production
