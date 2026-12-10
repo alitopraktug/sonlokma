@@ -37,6 +37,18 @@ jobs:
         run: |
           docker compose exec -T backend node -e "if (!process.version.startsWith('v22.') || process.getuid() === 0) throw new Error('Expected Node 22 and a non-root UID')"
           docker compose exec -T backend sh -c 'test ! -e node_modules/.bin/prisma || { echo Prisma CLI found in runtime image; exit 1; }'
+          docker compose exec -T backend sh -ec '
+            for tool in npm npx corepack yarn yarnpkg; do
+              if command -v "$tool" > /dev/null; then
+                echo "Build tool found in runtime image: $tool"
+                exit 1
+              fi
+            done
+            if command -v minizip > /dev/null || find /usr/lib /usr/local/lib -name "libminizip.so*" -print -quit | grep -q .; then
+              echo "MiniZip unexpectedly present in the Debian runtime"
+              exit 1
+            fi
+          '
           docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
       - name: Verify volume after PostgreSQL restart
@@ -105,10 +117,10 @@ jobs:
             "", "Image: " + .ArtifactName,
             "", (findings | group_by(.Severity)[] | "- " + .[0].Severity + ": " + (length|tostring)),
             "- Secret findings: " + (secrets|length|tostring),
-            "", "| Target | Severity | Advisory | Package | Installed | Fixed |",
-            "| --- | --- | --- | --- | --- | --- |",
+            "", "| Target | Severity | Advisory | Package | Path | Installed | Fixed |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
             (.Results[]? as $target | $target.Vulnerabilities[]? |
-              [$target.Target, .Severity, .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "")] |
+              [$target.Target, .Severity, .VulnerabilityID, .PkgName, (.PkgPath // ""), .InstalledVersion, (.FixedVersion // "")] |
               "| " + join(" | ") + " |")
           ' "$trivy_dir/report.json" | tee -a "$GITHUB_STEP_SUMMARY"
           jq -e '[.Results[]? | .Secrets[]?] | length == 0' "$trivy_dir/report.json" > /dev/null

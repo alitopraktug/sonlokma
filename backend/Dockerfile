@@ -21,6 +21,10 @@ RUN npm prune --omit=dev --omit=peer --no-audit --no-fund \
     && rm -rf node_modules/prisma node_modules/.bin/prisma
 
 FROM base AS runtime
+# Build and migration stages retain their tooling. The runtime starts Node directly.
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-v* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production
 COPY package.json ./
 COPY --from=production-dependencies /app/node_modules ./node_modules
