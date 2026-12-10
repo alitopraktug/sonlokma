@@ -421,7 +421,7 @@ paths:
       summary: Kısa ömürlü QR token + elle girilebilir kısa kod. Süresi dolmadan yenilenir.
       description: |
         QR_INVALID (409): Siparis teslimata uygun degil.
-        QR_EXPIRED (409): Teslimat veya kod suresi dolmus.
+        QR_EXPIRED (409): Teslimat aralığı sona erdi.
         QR_ALREADY_USED (409): Siparis zaten teslim edilmis.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -437,10 +437,10 @@ paths:
                   token: { type: string }
                   shortCode: { type: string, example: K7M2Q9 }
                   expiresAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Error' }
-        '404': { description: NOT_FOUND, $ref: '#/components/responses/Error' }
-        '409': { description: QR_INVALID veya QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
-        '503': { description: SERVICE_UNAVAILABLE, $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/QrUnauthorized' }
+        '404': { $ref: '#/components/responses/QrOrderNotFound' }
+        '409': { $ref: '#/components/responses/QrIssueConflict' }
+        '503': { $ref: '#/components/responses/QrServiceUnavailable' }
 
   /business/orders/verify-qr:
     post:
@@ -460,9 +460,10 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
-                token: { type: string }
-                shortCode: { type: string }
+                token: { type: string, maxLength: 128 }
+                shortCode: { type: string, maxLength: 16 }
               oneOf:
                 - required: [token]
                 - required: [shortCode]
@@ -472,12 +473,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '400': { description: QR_INVALID, $ref: '#/components/responses/Error' }
-        '401': { $ref: '#/components/responses/Error' }
-        '403': { description: FORBIDDEN, $ref: '#/components/responses/Error' }
-        '409': { description: QR_INVALID veya QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
-        '429': { description: RATE_LIMITED, $ref: '#/components/responses/Error' }
-        '503': { description: SERVICE_UNAVAILABLE, $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/QrBadRequest' }
+        '401': { $ref: '#/components/responses/QrUnauthorized' }
+        '403': { $ref: '#/components/responses/QrForbidden' }
+        '409': { $ref: '#/components/responses/QrVerifyConflict' }
+        '413': { $ref: '#/components/responses/QrPayloadTooLarge' }
+        '429': { $ref: '#/components/responses/QrRateLimited' }
+        '503': { $ref: '#/components/responses/QrServiceUnavailable' }
 
   # ── İşletme paketleri (Siret endpoint + Yusuf ekran) ───────────────────────
   /business/packages:
@@ -583,6 +585,52 @@ components:
   responses:
     Error:
       description: Hata
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    QrUnauthorized:
+      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrOrderNotFound:
+      description: "NOT_FOUND: Sipariş bulunamadı veya oturum sahibine ait değil."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrIssueConflict:
+      description: "QR_INVALID: Sipariş teslimata uygun değil. QR_EXPIRED: Teslimat aralığı sona erdi. QR_ALREADY_USED: Sipariş zaten teslim edilmiş."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrServiceUnavailable:
+      description: "SERVICE_UNAVAILABLE: Oturum veya QR hizmeti geçici olarak kullanılamıyor."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrBadRequest:
+      description: "QR_INVALID: Geçersiz veya başka işletmeye ait kod, geçersiz giriş ya da henüz başlamayan teslimat aralığı. VALIDATION_ERROR: Bozuk JSON."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrForbidden:
+      description: "FORBIDDEN: Onaylı işletme sahibi hesabı gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrVerifyConflict:
+      description: "QR_INVALID: Sipariş teslimata uygun değil. QR_EXPIRED: Kod süresi dolmuş, iptal edilmiş veya teslimat aralığı sona ermiş. QR_ALREADY_USED: Kod kullanılmış veya sipariş teslim edilmiş."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrRateLimited:
+      description: "RATE_LIMITED: İşletme hesabı 60 saniyelik aralıkta 10 doğrulama denemesine ulaştı."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrPayloadTooLarge:
+      description: "VALIDATION_ERROR: İstek gövdesi 2 KB sınırını aşıyor."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
