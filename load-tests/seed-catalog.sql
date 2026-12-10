@@ -11,8 +11,8 @@ INSERT INTO "Neighborhood" (id, name, district, city, lat, lng)
 VALUES ('1173e935-c9ab-42e8-8217-5cbc64aa1158', 'Benchmark', 'Benchmark', 'Benchmark', 37, 35)
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO "User" (id, name, role)
-VALUES ('74fd468b-5483-4b15-a058-0419bc418723', 'Benchmark Business Owner', 'BUSINESS')
+INSERT INTO "User" (id, phone, "phoneVerified", name, role)
+VALUES ('74fd468b-5483-4b15-a058-0419bc418723', '+12025550124', true, 'Benchmark Business Owner', 'BUSINESS')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO "Business" (id, "ownerId", "neighborhoodId", name, category, address, lat, lng, status)
