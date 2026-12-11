@@ -42,6 +42,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/illustrations/
   # Marka fontları (docs/design/tokens.json). SIL Open Font License, lisanslar assets/fonts/OFL-*.txt
   fonts:
     - family: Bricolage Grotesque
