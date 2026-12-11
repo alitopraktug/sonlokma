@@ -28,16 +28,18 @@ class PushRegistration {
 
   Future<void> signedIn() async {
     final session = ++_session;
+    // Deponun oturum numarası: çıkış başlayınca depo bu numaralı kayıtları reddeder.
+    final repoSession = _repo.sessionId;
     _signedIn = true;
     await _refresh?.cancel();
-    _refresh = _tokens.onTokenRefresh.listen((t) => _register(session, t));
+    _refresh = _tokens.onTokenRefresh.listen((t) => _register(session, repoSession, t));
     String? token;
     try {
       token = await _tokens.getToken();
     } catch (e) {
       debugPrint('FCM token alınamadı: $e');
     }
-    await _register(session, token);
+    await _register(session, repoSession, token);
   }
 
   /// Çıkışta çağrılır. Sunucudaki kayıt AuthRepository.logout'ta silinir;
@@ -56,10 +58,10 @@ class PushRegistration {
     }
   }
 
-  Future<void> _register(int session, String? token) async {
+  Future<void> _register(int session, int repoSession, String? token) async {
     if (token == null || session != _session) return;
     try {
-      await _repo.registerDeviceToken(token);
+      await _repo.registerDeviceToken(token, session: repoSession);
     } catch (e) {
       debugPrint('FCM token kaydedilemedi: $e'); // bir sonraki girişte tekrar denenir
     }
