@@ -1,6 +1,6 @@
 # SonLokma
 
-> SonLokma, Türkiye'deki mahalle işletmelerinin (fırın, pastane, lokanta, kafe, market) gün sonunda satamadığı yemekleri indirimli "sürpriz paket" olarak sunduğu bir mobil uygulamadır. Uygulama ayrıca "askıda yemek" geleneğini dijitale taşır: kullanıcılar bir paketin parasını ödeyip askıya bırakır, ihtiyacı olan biri onu ücretsiz ve anonim olarak alır.
+> SonLokma, Türkiye'deki mahalle işletmelerinin (fırın, pastane, lokanta, kafe, market) gün sonunda satamadığı yemekleri indirimli "sürpriz paket" olarak sunduğu bir mobil uygulamadır. Uygulama ayrıca "askıda yemek" geleneğini dijitale taşır: kullanıcılar bir paketin parasını ödeyip askıya bırakır, ihtiyacı olan biri onu ücretsiz alır; bırakan ile alanın kimlikleri birbirine gösterilmez.
 
 ## Nasıl çalışır
 
