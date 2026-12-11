@@ -786,10 +786,12 @@ components:
 
     Impact:
       type: object
-      required: [packagesSaved, moneySaved]
+      required: [packagesSaved, kgSaved, moneySaved, co2eKg]
       properties:
         packagesSaved: { type: integer, example: 12 }
+        kgSaved: { type: number, example: 9.6 }
         moneySaved: { type: integer, description: kuruş, example: 184000 }
+        co2eKg: { type: number, example: 24.1 }
 
     Neighborhood:
       type: object
