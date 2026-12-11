@@ -32,23 +32,26 @@ Future<void> pump(WidgetTester t, MockDetail repo, int total, {int quantity = 1}
 void main() {
   setUpAll(() => initializeDateFormatting('tr_TR'));
 
-  testWidgets('normal fiyat, indirim ve toplam satırları gösterilir', (t) async {
+  testWidgets('indirim dökümü gösterilmez; yalnız paket ve sipariş toplamı', (t) async {
     final repo = MockDetail();
     when(() => repo.getById('p')).thenAnswer((_) async => detail());
     await pump(t, repo, 8990);
     expect(find.text('Akşam Paketi'), findsOneWidget);
-    expect(find.text('Normal fiyat'), findsOneWidget);
-    expect(find.textContaining('250,00'), findsOneWidget);
-    expect(find.textContaining('160,10'), findsOneWidget); // 250,00 − 89,90
+    expect(find.textContaining('Normal fiyat'), findsNothing);
+    expect(find.text('SonLokma indirimi'), findsNothing);
+    expect(find.textContaining('250,00'), findsNothing);
+    expect(find.text('Adet'), findsNothing);
     expect(find.textContaining('89,90'), findsOneWidget);
   });
 
-  testWidgets('birden çok adette normal fiyat adet ile çarpılır', (t) async {
+  testWidgets('birden çok adette siparişin kayıtlı adedi ve tutarı yazılır', (t) async {
     final repo = MockDetail();
-    when(() => repo.getById('p')).thenAnswer((_) async => detail());
-    await pump(t, repo, 8990 * 3, quantity: 3);
-    expect(find.text('Normal fiyat (3 adet)'), findsOneWidget);
-    expect(find.textContaining('750,00'), findsOneWidget);
+    when(() => repo.getById('p')).thenAnswer((_) async => detail()); // güncel fiyat farklı olabilir
+    await pump(t, repo, 7990 * 2, quantity: 2);
+    expect(find.text('Adet'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.textContaining('159,80'), findsOneWidget);
+    expect(find.textContaining('Normal fiyat'), findsNothing);
   });
 
   testWidgets('paket bilgisi gelmezse yalnız toplam gösterilir', (t) async {
@@ -56,17 +59,6 @@ void main() {
     when(() => repo.getById('p')).thenThrow(const ApiError(code: ApiErrorCode.notFound));
     await pump(t, repo, 8990);
     expect(find.text('Sürpriz paket'), findsOneWidget);
-    expect(find.text('Normal fiyat'), findsNothing);
     expect(find.text('Toplam'), findsOneWidget);
-  });
-
-  testWidgets('paketin fiyatı siparişten sonra değiştiyse indirim gösterilmez, kayıtlı adet görünür', (t) async {
-    final repo = MockDetail();
-    when(() => repo.getById('p')).thenAnswer((_) async => detail()); // güncel fiyat 89,90
-    await pump(t, repo, 7990 * 2, quantity: 2); // sipariş 79,90'dan verilmişti
-    expect(find.textContaining('Normal fiyat'), findsNothing);
-    expect(find.text('SonLokma indirimi'), findsNothing);
-    expect(find.text('Adet'), findsOneWidget);
-    expect(find.textContaining('159,80'), findsOneWidget);
   });
 }
