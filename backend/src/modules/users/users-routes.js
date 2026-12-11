@@ -2,12 +2,6 @@ import express from 'express';
 import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
 
-// Paket ağırlığı tutulmuyor; WRAP/Too Good To Go'nun kullandığı paket başına ortalama.
-// Mobil bu değeri "yaklaşık" olarak gösterir. Gerçek ağırlık alanı gelince kaldırılır.
-export const ESTIMATED_KG_PER_PACKAGE = 0.8;
-// Gıda israfının kg başına ortalama CO₂ eşdeğeri (mobil de aynı katsayıyı "yaklaşık" diye gösterir).
-export const CO2E_PER_KG = 2.5;
-
 const SAVED_TYPES = ['PURCHASE', 'CLAIM'];
 
 export async function impactFor(db, userId) {
@@ -21,9 +15,8 @@ export async function impactFor(db, userId) {
     packagesSaved += o.quantity;
     moneySaved += Math.max(0, o.package.originalPrice * o.quantity - o.totalPrice);
   }
-  const kgSaved = Math.round(packagesSaved * ESTIMATED_KG_PER_PACKAGE * 10) / 10;
-  const co2eKg = Math.round(kgSaved * CO2E_PER_KG * 10) / 10;
-  return { packagesSaved, kgSaved, moneySaved, co2eKg };
+  // Ağırlık ve CO₂ tahmini bilerek yok: paket ağırlığı tutulmuyor, uydurma sayı göstermiyoruz.
+  return { packagesSaved, moneySaved };
 }
 
 export function createUsersRouter(db, authenticate) {

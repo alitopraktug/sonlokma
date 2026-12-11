@@ -40,7 +40,7 @@ test('impact yalnız teslim alınmış satın alma ve askıdan alımları sayar'
     { quantity: 1, totalPrice: 0, package: { originalPrice: 12000 } }
   ] });
   const impact = await impactFor(db, 'u1');
-  assert.deepEqual(impact, { packagesSaved: 3, kgSaved: 2.4, moneySaved: 33000, co2eKg: 6 });
+  assert.deepEqual(impact, { packagesSaved: 3, moneySaved: 33000 });
   const where = db.calls[0][1];
   assert.equal(where.status, 'PICKED_UP');
   assert.deepEqual(where.type.in, ['PURCHASE', 'CLAIM']);
@@ -55,7 +55,7 @@ test('GET /users/me: token yoksa 401, varsa kullanıcı ve impact', async t => {
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.name, 'Ayşe');
-  assert.deepEqual(body.impact, { packagesSaved: 0, kgSaved: 0, moneySaved: 0, co2eKg: 0 });
+  assert.deepEqual(body.impact, { packagesSaved: 0, moneySaved: 0 });
 });
 
 test('DELETE /users/me: anonimleştirir, oturum ve cihazları tek işlemde siler', async t => {
