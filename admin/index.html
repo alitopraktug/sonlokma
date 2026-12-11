@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SonLokma | Yönetim Paneli</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">SonLokma</div>
+      <p class="subtitle">Yönetim paneli</p>
+      <nav aria-label="Yönetim menüsü">
+        <span class="nav active">İşletme onayı</span>
+        <span class="nav disabled">Kötüye kullanım</span>
+        <span class="nav disabled">Bağış raporu</span>
+      </nav>
+    </aside>
+
+    <main>
+      <header>
+        <div class="eyebrow">Yönetim / Başvurular</div>
+        <h1>İşletme onayı</h1>
+        <p>İşletme başvurularını inceleyin ve değerlendirin.</p>
+      </header>
+
+      <section class="notice" role="status">
+        <strong>Entegrasyon bekleniyor</strong>
+        <p>Admin API kontratı henüz onaylanmadı.
+        Başvuru verileri ve karar işlemleri şu anda kullanılamıyor.</p>
+      </section>
+
+      <section class="metrics" aria-label="Başvuru istatistikleri">
+        <article class="metric">
+          <strong id="pending-count">—</strong>
+          <span>İnceleme bekliyor</span>
+        </article>
+        <article class="metric">
+          <strong>—</strong>
+          <span>Bugün onaylanan</span>
+        </article>
+        <article class="metric">
+          <strong>—</strong>
+          <span>Bugün reddedilen</span>
+        </article>
+      </section>
+
+      <section class="card">
+        <div class="section-heading">
+          <h2>Bekleyen başvurular</h2>
+          <button disabled>Yenile</button>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>İşletme</th>
+                <th>Kategori</th>
+                <th>Adres</th>
+                <th>Durum</th>
+              </tr>
+            </thead>
+            <tbody id="applications">
+              <tr>
+                <td colspan="4" class="empty">
+                  Başvuru verileri henüz alınamıyor.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="eyebrow">Seçili başvuru</div>
+        <h2>İşletme bilgileri</h2>
+        <p>İncelemek için bir başvuru seçilmelidir.</p>
+
+        <div class="actions">
+          <button class="primary" disabled>
+            Başvuruyu onayla
+          </button>
+          <button class="secondary" disabled>
+            Başvuruyu reddet
+          </button>
+        </div>
+      </section>
+
+      <footer>
+        SonLokma · Admin paneli · Entegrasyon öncesi taslak
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

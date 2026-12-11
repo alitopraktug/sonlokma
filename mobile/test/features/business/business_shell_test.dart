@@ -28,26 +28,42 @@ void main() {
       routes: [businessShellRoute()],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(
-      routerConfig: router,
-      theme: dark ? AppTheme.dark() : AppTheme.light(),
-    ));
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        theme: dark ? AppTheme.dark() : AppTheme.light(),
+      ),
+    );
     await tester.pumpAndSettle();
     return router;
   }
 
-  testWidgets('dashboard opens the package form without fake data', (tester) async {
+  testWidgets('dashboard opens the package form without fake data', (
+    tester,
+  ) async {
     final router = await mount(tester);
-    expect(find.text('Paket bilgileri henüz kullanılabilir değil'), findsOneWidget);
+    expect(
+      find.text('Paket bilgileri henüz kullanılabilir değil'),
+      findsOneWidget,
+    );
     final button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Paket oluştur'),
     );
     expect(button.onPressed, isNotNull);
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
-    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, AppPalette.light.cream);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppPalette.light.cream,
+    );
     await tester.tap(find.text('Paket oluştur'));
     await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, businessPackageCreatePath);
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      businessPackageCreatePath,
+    );
     expect(find.text('Paket başlığı'), findsOneWidget);
   });
 
@@ -73,10 +89,17 @@ void main() {
     expect(find.text('1 alerjen seçili'), findsOneWidget);
     await tapFormAction(tester, 'İçeriğe dön');
     expect(find.text('Sürpriz paket'), findsOneWidget);
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Fırın')).selected, isTrue);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Fırın'))
+          .selected,
+      isTrue,
+    );
   });
 
-  testWidgets('reports invalid price, stock and missing pickup window', (tester) async {
+  testWidgets('reports invalid price, stock and missing pickup window', (
+    tester,
+  ) async {
     await mount(tester, location: businessPackageCreatePath);
     await tester.enterText(find.byType(TextFormField).first, 'Sürpriz paket');
     await tester.tap(find.text('Fırın'));
@@ -89,15 +112,24 @@ void main() {
     await tester.enterText(fields.at(2), '1,5');
     await tapFormAction(tester, 'Önizle');
 
-    expect(find.text('Satış fiyatı normal fiyattan düşük olmalı.'), findsOneWidget);
+    expect(
+      find.text('Satış fiyatı normal fiyattan düşük olmalı.'),
+      findsOneWidget,
+    );
     expect(find.text('En az 1 olan geçerli bir tam sayı gir.'), findsOneWidget);
-    expect(find.text('Teslim tarihini, başlangıç ve bitiş saatlerini seç.'), findsOneWidget);
+    expect(
+      find.text('Teslim tarihini, başlangıç ve bitiş saatlerini seç.'),
+      findsOneWidget,
+    );
     expect(find.byType(SnackBar), findsNothing);
   });
 
   testWidgets('opens preview and returns to the same draft', (tester) async {
     await mount(tester, location: businessPackageCreatePath);
-    await tester.enterText(find.byType(TextFormField).first, 'Düzenlenebilir paket');
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Düzenlenebilir paket',
+    );
     await tester.tap(find.text('Fırın'));
     await tapFormAction(tester, 'Alerjenleri seç');
     await tapFormAction(tester, 'Fiyat ve teslime geç');
@@ -131,10 +163,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Fiyat ve teslim'),
       -200,
-      scrollable: find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(find.text('Fiyat ve teslim'), findsOneWidget);
     expect(find.text('75'), findsOneWidget);
@@ -144,11 +178,21 @@ void main() {
   testWidgets('navigation changes route and selected tab', (tester) async {
     final router = await mount(tester);
     for (final destination in BusinessDestination.values.skip(1)) {
-      await tester.tap(find.widgetWithText(NavigationDestination, destination.label));
+      await tester.tap(
+        find.widgetWithText(NavigationDestination, destination.label),
+      );
       await tester.pumpAndSettle();
       expect(router.routeInformationProvider.value.uri.path, destination.path);
-      expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, destination.index);
-      expect(find.text('Henüz kullanılamıyor'), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        destination.index,
+      );
+      if (destination == BusinessDestination.qr) {
+        expect(find.byKey(const Key('business_qr_short_code')), findsOneWidget);
+        expect(find.text('Kamera ile QR okut'), findsOneWidget);
+      } else {
+        expect(find.text('Henüz kullanılamıyor'), findsOneWidget);
+      }
     }
   });
 
@@ -156,17 +200,31 @@ void main() {
     final router = await mount(tester);
     await tester.tap(find.text('Askı havuzunu aç'));
     await tester.pumpAndSettle();
-    expect(router.routeInformationProvider.value.uri.path, businessSuspendedPath);
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      businessSuspendedPath,
+    );
     expect(find.text('Askı havuzu'), findsOneWidget);
     await tester.tap(find.text('Paketlere dön'));
     await tester.pumpAndSettle();
-    expect(find.text('Paket bilgileri henüz kullanılabilir değil'), findsOneWidget);
+    expect(
+      find.text('Paket bilgileri henüz kullanılabilir değil'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('direct summary route uses dark palette and selected tab', (tester) async {
+  testWidgets('direct summary route uses dark palette and selected tab', (
+    tester,
+  ) async {
     await mount(tester, location: '/business/summary', dark: true);
     expect(find.text('Gün sonu özeti'), findsOneWidget);
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
-    expect(tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, AppPalette.dark.cream);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppPalette.dark.cream,
+    );
   });
 }
