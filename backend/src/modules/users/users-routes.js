@@ -47,7 +47,9 @@ export function createUsersRouter(db, authenticate) {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Profil bilgisi geçersiz.' });
     }
     const user = await db.$transaction(async tx => {
-      if (!await lockActiveUser(tx, req.user.id)) return null;
+      // UPDATE yapılacağı için baştan FOR UPDATE: iki eşzamanlı PATCH SHARE'den yükseltmeye
+      // çalışıp kilitlenmesin (deadlock).
+      if (!await lockActiveUser(tx, req.user.id, 'update')) return null;
       return tx.user.update({ where: { id: req.user.id }, data: parsed.data, select: profileSelect });
     });
     if (!user) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Tekrar giriş yapın.' });
