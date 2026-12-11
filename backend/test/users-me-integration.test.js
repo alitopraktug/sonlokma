@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
@@ -7,6 +7,8 @@ import express from 'express';
 import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
 import { createRefreshService, issueTokens } from '../src/modules/auth/session-service.js';
 import { createUsersRouter } from '../src/modules/users/users-routes.js';
+import { createPushDevicesRouter } from '../src/modules/notifications/push-devices-routes.js';
+import { createOtpService } from '../src/modules/auth/otp-service.js';
 
 const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
 
@@ -20,7 +22,9 @@ test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf si
     const businessId = randomUUID();
     const packageId = randomUUID();
     const app = express();
-    app.use('/me', createUsersRouter(db, createAccessTokenMiddleware(db, () => secret)));
+    const authenticate = createAccessTokenMiddleware(db, () => secret);
+    app.use('/me', createPushDevicesRouter(db, authenticate));
+    app.use('/me', createUsersRouter(db, authenticate));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const base = `http://127.0.0.1:${server.address().port}/me`;
@@ -88,4 +92,36 @@ test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf si
     void refreshed;
     assert.equal((await fetch(base, { headers: auth })).status, 401);
     assert.equal((await fetch(base, { method: 'DELETE', headers: auth })).status, 401);
+
+    await t.test('OTP doğrulaması ve cihaz kaydı hesap silmeyle yarışınca silinen hesapta iz kalmaz', async () => {
+      for (let round = 0; round < 5; round++) {
+        const id = randomUUID();
+        const phone = '+905' + randomInt(100_000_000, 999_999_999);
+        await db.user.create({ data: { id, phone, phoneVerified: true, name: 'Yarış' } });
+        const codes = [];
+        const otpSecret = randomBytes(32).toString('hex');
+        const otp = createOtpService({ db, otpSecret, jwtSecret: secret,
+          sendSms: (_p, code) => codes.push(code) });
+        await otp.send({ phone });
+        const session = await db.$transaction(tx => issueTokens(tx, { id, role: 'CUSTOMER' }, secret, Date.now()));
+        const headers = { Authorization: 'Bearer ' + session.accessToken, 'Content-Type': 'application/json' };
+        const [verified, device, del] = await Promise.all([
+          otp.verify({ phone, code: codes[0] }),
+          fetch(base + '/device-token', { method: 'POST', headers, body: JSON.stringify({ token: 'fcm-' + id }) }),
+          fetch(base, { method: 'DELETE', headers })
+        ]);
+        assert.equal(del.status, 204);
+        assert.ok([200, 400].includes(verified.status), 'OTP hata fırlatmamalı: ' + verified.status);
+        assert.ok([204, 401].includes(device.status));
+        const user = await db.user.findUnique({ where: { id } });
+        assert.ok(user.deletedAt);
+        assert.equal(user.phone, null);
+        assert.equal(user.phoneVerified, false, 'silinen hesap OTP ile yeniden doğrulanmış görünmemeli');
+        assert.equal(await db.refreshSession.count({ where: { userId: id } }), 0);
+        assert.equal(await db.pushDevice.count({ where: { userId: id } }), 0);
+        const phoneKey = createHmac('sha256', otpSecret).update('phone:' + phone).digest('hex');
+        await db.otpChallenge.deleteMany({ where: { phoneKey } });
+        await db.user.deleteMany({ where: { id } });
+      }
+    });
   });
