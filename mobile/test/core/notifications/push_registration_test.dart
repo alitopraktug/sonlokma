@@ -30,7 +30,8 @@ void main() {
     repo = MockAuthRepository();
     tokens = FakeTokens();
     push = PushRegistration(repo, tokens);
-    when(() => repo.registerDeviceToken(any())).thenAnswer((_) async {});
+    when(() => repo.sessionId).thenReturn(1);
+    when(() => repo.registerDeviceToken(any(), session: any(named: 'session'))).thenAnswer((_) async {});
   });
 
   test('A çıkıp B girince aynı cihaz B için yeniden kaydedilir', () async {
@@ -40,8 +41,8 @@ void main() {
     await push.signedIn(); // B
 
     verifyInOrder([
-      () => repo.registerDeviceToken('fcm-1'),
-      () => repo.registerDeviceToken('fcm-2'),
+      () => repo.registerDeviceToken('fcm-1', session: any(named: 'session')),
+      () => repo.registerDeviceToken('fcm-2', session: any(named: 'session')),
     ]);
   });
 
@@ -63,28 +64,28 @@ void main() {
 
     tokens.pending!.complete('fcm-A');
     await lateA;
-    verifyNever(() => repo.registerDeviceToken(any()));
+    verifyNever(() => repo.registerDeviceToken(any(), session: any(named: 'session')));
 
     tokens.pending = null;
     tokens.token = 'fcm-B';
     await push.signedIn(); // B
-    verify(() => repo.registerDeviceToken('fcm-B')).called(1);
+    verify(() => repo.registerDeviceToken('fcm-B', session: any(named: 'session'))).called(1);
   });
 
   test('token yenilenince oturum açıkken kaydedilir, çıkıştan sonra kaydedilmez', () async {
     await push.signedIn();
     tokens.refresh.add('fcm-yeni');
     await pumpEventQueue();
-    verify(() => repo.registerDeviceToken('fcm-yeni')).called(1);
+    verify(() => repo.registerDeviceToken('fcm-yeni', session: any(named: 'session'))).called(1);
 
     await push.signedOut();
     tokens.refresh.add('fcm-sonra');
     await pumpEventQueue();
-    verifyNever(() => repo.registerDeviceToken('fcm-sonra'));
+    verifyNever(() => repo.registerDeviceToken('fcm-sonra', session: any(named: 'session')));
   });
 
   test('kayıt hatası girişi bozmaz', () async {
-    when(() => repo.registerDeviceToken(any())).thenThrow(Exception('ağ yok'));
+    when(() => repo.registerDeviceToken(any(), session: any(named: 'session'))).thenThrow(Exception('ağ yok'));
     await expectLater(push.signedIn(), completes);
   });
 }
