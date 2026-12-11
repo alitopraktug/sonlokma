@@ -10,7 +10,7 @@ function fakeDb({ user, orders = [] }) {
     calls,
     user: {
       findFirst: async () => user,
-      update: args => (calls.push(['user.update', args]), args)
+      update: args => (calls.push(['user.update', args]), args.select ? { id: 'u1', ...args.data } : args)
     },
     order: { findMany: async ({ where }) => (calls.push(['order.findMany', where]), orders) },
     refreshSession: { deleteMany: args => (calls.push(['refreshSession.deleteMany', args]), args) },
@@ -40,7 +40,7 @@ test('impact yalnız teslim alınmış satın alma ve askıdan alımları sayar'
     { quantity: 1, totalPrice: 0, package: { originalPrice: 12000 } }
   ] });
   const impact = await impactFor(db, 'u1');
-  assert.deepEqual(impact, { packagesSaved: 3, kgSaved: 2.4, moneySaved: 33000 });
+  assert.deepEqual(impact, { packagesSaved: 3, kgSaved: 2.4, moneySaved: 33000, co2eKg: 6 });
   const where = db.calls[0][1];
   assert.equal(where.status, 'PICKED_UP');
   assert.deepEqual(where.type.in, ['PURCHASE', 'CLAIM']);
@@ -55,7 +55,7 @@ test('GET /users/me: token yoksa 401, varsa kullanıcı ve impact', async t => {
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.name, 'Ayşe');
-  assert.deepEqual(body.impact, { packagesSaved: 0, kgSaved: 0, moneySaved: 0 });
+  assert.deepEqual(body.impact, { packagesSaved: 0, kgSaved: 0, moneySaved: 0, co2eKg: 0 });
 });
 
 test('DELETE /users/me: anonimleştirir, oturum ve cihazları tek işlemde siler', async t => {
@@ -73,4 +73,17 @@ test('DELETE /users/me: anonimleştirir, oturum ve cihazları tek işlemde siler
   assert.equal(update.data.phone, null);
   assert.equal(update.data.name, null);
   assert.equal(update.data.email, null);
+});
+
+test('PATCH /users/me: ad ve e-postayı günceller, geçersiz ve fazladan alanı reddeder', async t => {
+  const db = fakeDb({ user: { id: 'u1' } });
+  const s = await serve(db);
+  t.after(s.close);
+  const patch = body => fetch(s.base, { method: 'PATCH', body: JSON.stringify(body),
+    headers: { Authorization: 'Bearer ok', 'Content-Type': 'application/json' } });
+  const ok = await patch({ name: ' Ayşe ', email: 'a@ornek.com' });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).name, 'Ayşe');
+  assert.equal((await patch({ email: 'gecersiz' })).status, 400);
+  assert.equal((await patch({ role: 'ADMIN' })).status, 400);
 });
