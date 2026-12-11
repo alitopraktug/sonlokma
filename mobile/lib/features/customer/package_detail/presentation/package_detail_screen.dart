@@ -7,6 +7,7 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../discover/domain/nearby_package.dart' show BusinessCategoryTr;
+import '../../discover/presentation/widgets/package_image.dart';
 import '../data/package_detail_repository_impl.dart';
 import '../domain/package_detail.dart';
 import '../../suspended/presentation/suspended_actions.dart';
@@ -56,24 +57,20 @@ class _Body extends StatelessWidget {
       children: [
         AspectRatio(
           aspectRatio: 16 / 9,
-          child: p.imageUrl == null
-              ? ColoredBox(
-                  color: t.colorScheme.surfaceContainerHighest,
-                  child: const Icon(Icons.shopping_bag_outlined, size: 64))
-              : Stack(fit: StackFit.expand, children: [
-                  Image.network(p.imageUrl!, fit: BoxFit.cover),
-                  // Fotoğraf gerçek paket değilse kullanıcı yanıltılmasın.
-                  if (p.photoIsRepresentative)
-                    Positioned(
-                      left: 8,
-                      bottom: 8,
-                      child: Chip(
-                        key: const Key('photo_representative'),
-                        visualDensity: VisualDensity.compact,
-                        label: const Text('Temsili görsel'),
-                      ),
-                    ),
-                ]),
+          child: Stack(fit: StackFit.expand, children: [
+            PackageImage(url: p.imageUrl, category: p.business.category),
+            // Görsel gerçek paket değilse (temsili fotoğraf ya da illüstrasyon) kullanıcı yanıltılmasın.
+            if (p.photoIsRepresentative || p.imageUrl == null)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Chip(
+                  key: const Key('photo_representative'),
+                  visualDensity: VisualDensity.compact,
+                  label: const Text('Temsili görsel'),
+                ),
+              ),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.all(16),

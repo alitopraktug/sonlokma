@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/utils/formatters.dart';
 import '../../domain/nearby_package.dart';
+import 'package_image.dart';
 
 class PackageCard extends StatelessWidget {
   const PackageCard({super.key, required this.package, required this.onTap});
@@ -21,17 +22,8 @@ class PackageCard extends StatelessWidget {
           children: [
             SizedBox.square(
               dimension: 96,
-              child: p.imageUrl == null
-                  ? ColoredBox(
-                      color: t.colorScheme.surfaceContainerHighest,
-                      child: const Icon(Icons.shopping_bag_outlined),
-                    )
-                  : Image.network(
-                      p.imageUrl!,
-                      fit: BoxFit.cover,
-                      cacheWidth: 192, // liste performansı: tam boy görseli decode etme
-                      errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
-                    ),
+              // cacheWidth: liste performansı, tam boy görseli decode etme.
+              child: PackageImage(url: p.imageUrl, category: p.category, cacheWidth: 192),
             ),
             Expanded(
               child: Padding(
