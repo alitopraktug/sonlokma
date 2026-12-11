@@ -7,6 +7,7 @@ import '../../presentation/widgets/business_section.dart';
 import '../domain/package_form_validation.dart';
 import '../domain/package_options.dart';
 import 'package_preview_screen.dart';
+import 'widgets/package_form_fields.dart';
 
 class PackageFormScreen extends StatefulWidget {
   const PackageFormScreen({super.key});
@@ -166,8 +167,7 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette = AppPalette.of(theme.brightness);
+    final palette = AppPalette.of(Theme.of(context).brightness);
     return Form(
       key: _form,
       child: BusinessSection(
@@ -177,32 +177,12 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                label: 'Adım ${_step.index + 1} / ${_Step.values.length}',
-                child: Row(
-                  children: [
-                    for (final step in _Step.values)
-                      Container(
-                        width: AppSizes.space4,
-                        height: AppSizes.space1 / 2,
-                        margin: const EdgeInsets.only(
-                          right: AppSizes.space1 / 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: step.index <= _step.index
-                              ? palette.brick
-                              : palette.kraft,
-                          borderRadius: BorderRadius.circular(AppSizes.radius),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+              StepIndicator(current: _step.index, total: _Step.values.length),
               const SizedBox(height: AppSizes.space3),
               ...switch (_step) {
                 _Step.content => _contentFields(palette),
                 _Step.allergens => _allergenFields(palette),
-                _Step.pricing => _pricingFields(palette),
+                _Step.pricing => _pricingFields(),
               },
             ],
           ),
@@ -212,59 +192,35 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
   }
 
   List<Widget> _contentFields(AppPalette palette) => [
-    _textField(
-      palette,
-      _title,
-      'Paket başlığı',
+    PackageTextField(
+      controller: _title,
+      label: 'Paket başlığı',
       validator: (value) =>
           value == null || value.trim().isEmpty ? 'Paket başlığını gir.' : null,
     ),
     const SizedBox(height: AppSizes.space2),
-    FormField<PackageCategory>(
-      initialValue: _category,
-      validator: (value) => value == null ? 'Kategori seç.' : null,
-      builder: (field) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Kategori'),
-          const SizedBox(height: AppSizes.space1),
-          Wrap(
-            spacing: AppSizes.space1,
-            children: [
-              for (final category in PackageCategory.values)
-                ChoiceChip(
-                  key: ValueKey(category.code),
-                  label: Text(category.label),
-                  selected: field.value == category,
-                  onSelected: (selected) {
-                    _category = selected ? category : null;
-                    field.didChange(_category);
-                  },
-                ),
-            ],
-          ),
-          if (field.errorText case final error?)
-            Text(
-              error,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
-      ),
-    ),
+    CategoryField(initial: _category, onChanged: (c) => _category = c),
     const SizedBox(height: AppSizes.space2),
-    _textField(palette, _contentHints, 'Genellikle içinde', maxLines: 3),
+    PackageTextField(
+      controller: _contentHints,
+      label: 'Genellikle içinde',
+      maxLines: 3,
+    ),
     const SizedBox(height: AppSizes.space1),
     Text(
       'Her satıra bir içerik ipucu yaz. İçerik gün sonunda kalan ürünlere göre değişebilir.',
       style: TextStyle(color: palette.oliveMuted),
     ),
     const SizedBox(height: AppSizes.space2),
-    _textField(palette, _description, 'Açıklama (isteğe bağlı)', maxLines: 2),
+    PackageTextField(
+      controller: _description,
+      label: 'Açıklama (isteğe bağlı)',
+      maxLines: 2,
+    ),
     const SizedBox(height: AppSizes.space2),
-    _textField(
-      palette,
-      _photoUrl,
-      'Görsel bağlantısı (isteğe bağlı)',
+    PackageTextField(
+      controller: _photoUrl,
+      label: 'Görsel bağlantısı (isteğe bağlı)',
       keyboardType: TextInputType.url,
       validator: (value) => PackageFormValidation.photoUrlError(value ?? ''),
     ),
@@ -289,52 +245,15 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
       style: TextStyle(color: palette.oliveMuted),
     ),
     const SizedBox(height: AppSizes.space2),
-    LayoutBuilder(
-      builder: (context, constraints) {
-        final twoColumns =
-            constraints.maxWidth >= 320 &&
-            MediaQuery.textScalerOf(context).scale(16) <= 20;
-        final tileWidth = twoColumns
-            ? (constraints.maxWidth - AppSizes.space1) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: AppSizes.space1,
-          runSpacing: AppSizes.space1,
-          children: [
-            for (final allergen in PackageAllergen.values)
-              SizedBox(
-                width: tileWidth,
-                child: CheckboxListTile(
-                  key: ValueKey(allergen.code),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  visualDensity: VisualDensity.compact,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSizes.space1,
-                  ),
-                  tileColor: palette.receipt,
-                  selectedTileColor: palette.kraft,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSizes.radius),
-                    side: BorderSide(color: palette.kraft),
-                  ),
-                  title: Text(
-                    allergen.label,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  value: _allergens.contains(allergen),
-                  selected: _allergens.contains(allergen),
-                  onChanged: (selected) => setState(() {
-                    if (selected == true) {
-                      _allergens.add(allergen);
-                    } else {
-                      _allergens.remove(allergen);
-                    }
-                  }),
-                ),
-              ),
-          ],
-        );
-      },
+    AllergenGrid(
+      selected: _allergens,
+      onToggle: (allergen, selected) => setState(() {
+        if (selected) {
+          _allergens.add(allergen);
+        } else {
+          _allergens.remove(allergen);
+        }
+      }),
     ),
     const SizedBox(height: AppSizes.space2),
     Text('${_allergens.length} alerjen seçili'),
@@ -351,22 +270,20 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     ),
   ];
 
-  List<Widget> _pricingFields(AppPalette palette) => [
-    _fieldPair(
-      _textField(
-        palette,
-        _originalPrice,
-        'Normal fiyat',
+  List<Widget> _pricingFields() => [
+    FieldPair(
+      PackageTextField(
+        controller: _originalPrice,
+        label: 'Normal fiyat',
         currency: true,
         validator: (value) =>
             PackageFormValidation.parseKurus(value ?? '') == null
             ? 'Geçerli bir normal fiyat gir.'
             : null,
       ),
-      _textField(
-        palette,
-        _salePrice,
-        'Satış fiyatı',
+      PackageTextField(
+        controller: _salePrice,
+        label: 'Satış fiyatı',
         currency: true,
         validator: (value) => PackageFormValidation.salePriceError(
           value ?? '',
@@ -375,10 +292,9 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
       ),
     ),
     const SizedBox(height: AppSizes.space2),
-    _textField(
-      palette,
-      _quantity,
-      'Paket adedi',
+    PackageTextField(
+      controller: _quantity,
+      label: 'Paket adedi',
       keyboardType: TextInputType.number,
       validator: (value) =>
           PackageFormValidation.parseQuantity(value ?? '') == null
@@ -389,42 +305,15 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
     FormField<DateTime>(
       initialValue: _pickupDate,
       validator: (_) => _pickupError(),
-      builder: (field) {
-        final localizations = MaterialLocalizations.of(context);
-        final date = _pickupDate;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Teslim tarihi ve saati (Türkiye)'),
-            const SizedBox(height: AppSizes.space1),
-            BusinessAction(
-              label: date == null
-                  ? 'Tarih seç'
-                  : localizations.formatMediumDate(date),
-              secondary: true,
-              onPressed: () => _chooseDate(field),
-            ),
-            const SizedBox(height: AppSizes.space1),
-            _fieldPair(
-              _timeButton(
-                'Teslim başlangıcı',
-                _pickupStart,
-                () => _chooseTime(field, start: true),
-              ),
-              _timeButton(
-                'Teslim bitişi',
-                _pickupEnd,
-                () => _chooseTime(field, start: false),
-              ),
-            ),
-            if (field.errorText case final error?)
-              Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-          ],
-        );
-      },
+      builder: (field) => PickupFields(
+        date: _pickupDate,
+        start: _pickupStart,
+        end: _pickupEnd,
+        errorText: field.errorText,
+        onDate: () => _chooseDate(field),
+        onStart: () => _chooseTime(field, start: true),
+        onEnd: () => _chooseTime(field, start: false),
+      ),
     ),
     const SizedBox(height: AppSizes.space2),
     Card(
@@ -445,69 +334,4 @@ class _PackageFormScreenState extends State<PackageFormScreen> {
       onPressed: () => _showStep(_Step.allergens),
     ),
   ];
-
-  Widget _fieldPair(Widget first, Widget second) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (constraints.maxWidth < 320 ||
-          MediaQuery.textScalerOf(context).scale(16) > 20) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            first,
-            const SizedBox(height: AppSizes.space1),
-            second,
-          ],
-        );
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: first),
-          const SizedBox(width: AppSizes.space1),
-          Expanded(child: second),
-        ],
-      );
-    },
-  );
-
-  Widget _timeButton(String label, TimeOfDay? time, VoidCallback onPressed) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(label),
-          const SizedBox(height: AppSizes.space1),
-          BusinessAction(
-            label: time == null
-                ? 'Saat seç'
-                : MaterialLocalizations.of(context)
-                      .formatTimeOfDay(time, alwaysUse24HourFormat: true),
-            secondary: true,
-            onPressed: onPressed,
-          ),
-        ],
-      );
-
-  Widget _textField(
-    AppPalette palette,
-    TextEditingController controller,
-    String label, {
-    int maxLines = 1,
-    TextInputType? keyboardType,
-    bool currency = false,
-    String? Function(String?)? validator,
-  }) => TextFormField(
-    controller: controller,
-    maxLines: maxLines,
-    keyboardType: currency
-        ? const TextInputType.numberWithOptions(decimal: true)
-        : keyboardType,
-    decoration: InputDecoration(
-      labelText: label,
-      prefixText: currency ? '₺ ' : null,
-      filled: true,
-      fillColor: palette.receipt,
-      errorMaxLines: 3,
-    ),
-    validator: validator,
-  );
 }

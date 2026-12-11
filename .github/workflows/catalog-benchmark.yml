@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'load-tests/**'
+      - 'api-contract/**'
+      - 'backend/Dockerfile'
+      - 'backend/src/docs/**'
+      - 'docker-compose.yml'
       - '.github/workflows/catalog-benchmark.yml'
   workflow_dispatch:
 
@@ -80,6 +84,8 @@ jobs:
         env:
           BACKEND_PORT: '39027'
           POSTGRES_PASSWORD: compose_startup_check
+          DATABASE_URL: postgresql://sonlokma:compose_startup_check@db:5432/sonlokma
+          JWT_SECRET: disposable_compose_jwt_value_32_chars
         shell: bash
         run: |
           compose() { docker compose --project-name catalog-compose-check "$@"; }
@@ -88,4 +94,4 @@ jobs:
           compose up --build --wait
           curl -fsS http://127.0.0.1:39027/health | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:39027/docs/ | grep -F 'Scalar.createApiReference' >/dev/null
-          curl -fsS http://127.0.0.1:39027/docs/openapi.yaml | grep -F 'openapi:' >/dev/null
+          curl -fsS http://127.0.0.1:39027/docs/openapi.yaml | cmp - api-contract/openapi.draft.yaml

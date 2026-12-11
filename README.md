@@ -4,7 +4,7 @@ SonLokma helps bakeries, cafés, restaurants, and markets sell surplus food in d
 
 ## Run the backend locally
 
-Install Docker with Linux container support and Docker Compose. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password. Keep `BACKEND_PORT=3000` or change it if that port is in use.
+Install Docker with Linux container support and Docker Compose 2.17 or later with BuildKit enabled. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password and generate independent `JWT_SECRET` and `OTP_SECRET` values of at least 32 characters. Keep `BACKEND_PORT=3000` or change it if that port is in use.
 
 ```sh
 docker compose config --quiet
@@ -12,13 +12,13 @@ docker compose up --build --wait
 docker compose ps
 ```
 
-Compose starts PostgreSQL 16 and the Node.js 22 backend. The backend applies Prisma migrations before it starts. With the default port, open these local endpoints:
+Compose starts PostgreSQL 16 and the Node.js 22 backend. The separate migration service applies Prisma migrations before the backend starts. With the default port, open these local endpoints:
 
 - [Health check](http://127.0.0.1:3000/health) returns `{"status":"ok"}`.
 - [Interactive API reference](http://127.0.0.1:3000/docs) is served by Scalar.
 - [OpenAPI YAML](http://127.0.0.1:3000/docs/openapi.yaml) contains the API schema served by the running backend. The repository source is [the OpenAPI draft](api-contract/openapi.draft.yaml).
 
-The default Compose configuration supports the local health and documentation checks. Local OTP and authenticated catalog calls require separate `OTP_SECRET` and `JWT_SECRET` values and `NODE_ENV=development`. The [catalog benchmark guide](load-tests/README.md) shows how to run those endpoints with a dedicated database. Stop the Compose stack with `docker compose down` to keep the local PostgreSQL volume for the next run.
+The default Compose configuration supports the local health and documentation checks. Local OTP and authenticated catalog calls use the configured secrets in development mode. The [catalog benchmark guide](load-tests/README.md) shows how to run those endpoints with a dedicated database. Stop the Compose stack with `docker compose down` to keep the local PostgreSQL volume for the next run.
 
 ## Architecture
 
