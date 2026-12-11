@@ -1,0 +1,129 @@
+name: deployment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.env.example'
+      - 'docker-compose*.yml'
+      - '.github/workflows/deployment.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: sonlokma-ci
+      POSTGRES_PASSWORD: disposable_ci_password
+      DATABASE_URL: postgresql://sonlokma:disposable_ci_password@db:5432/sonlokma
+      JWT_SECRET: disposable_ci_jwt_value_only_32_chars
+      QR_SECRET: disposable_ci_qr_value_only_32_chars
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Compose files
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml config --quiet
+      - name: Build and start isolated PostgreSQL and backend
+        run: docker compose -f docker-compose.yml -f docker-compose.staging.yml up --build --wait --wait-timeout 180
+      - name: Verify runtime, schema, health and Scalar
+        run: |
+          docker compose exec -T backend node -e "if (!process.version.startsWith('v22.') || process.getuid() === 0) throw new Error('Expected Node 22 and a non-root UID')"
+          docker compose exec -T backend sh -c 'test ! -e node_modules/.bin/prisma || { echo Prisma CLI found in runtime image; exit 1; }'
+          docker compose exec -T backend sh -ec '
+            for tool in npm npx corepack yarn yarnpkg; do
+              if command -v "$tool" > /dev/null; then
+                echo "Build tool found in runtime image: $tool"
+                exit 1
+              fi
+            done
+            if command -v minizip > /dev/null || find /usr/lib /usr/local/lib -name "libminizip.so*" -print -quit | grep -q .; then
+              echo "MiniZip unexpectedly present in the Debian runtime"
+              exit 1
+            fi
+          '
+          docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
+      - name: Verify volume after PostgreSQL restart
+        run: |
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
+          docker compose restart db
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml up --wait --wait-timeout 120
+          test "$(docker compose exec -T db psql -XAt -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT value FROM deployment_probe;')" = 13
+      - name: Verify PostgreSQL backup and restore integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dump_file="$(mktemp)"
+          trap 'rm -f "$dump_file"' EXIT
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE deployment_probe ADD PRIMARY KEY (value);
+          CREATE TABLE deployment_probe_child (
+            id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            probe integer NOT NULL REFERENCES deployment_probe(value),
+            note text NOT NULL
+          );
+          INSERT INTO deployment_probe_child (probe, note)
+          VALUES (13, 'backup-integrity'), (13, 'utf8-İstanbul');
+          SQL
+          docker compose exec -T db pg_dump -U sonlokma -d sonlokma --format=custom > "$dump_file"
+          docker compose exec -T db pg_restore --list < "$dump_file" > /dev/null
+          docker compose exec -T db createdb -U sonlokma --template=template0 sonlokma_restore
+          docker compose exec -T db pg_restore -U sonlokma -d sonlokma_restore \
+            --exit-on-error --single-transaction --no-owner --no-privileges < "$dump_file"
+          query() {
+            docker compose exec -T db psql -XAt -U sonlokma -d "$1" -v ON_ERROR_STOP=1 -c "$2"
+          }
+          fingerprint='SELECT md5(string_agg(id || chr(58) || probe || chr(58) || note, chr(10) ORDER BY id)) FROM deployment_probe_child;'
+          migration_fingerprint='SELECT md5(string_agg(migration_name || chr(58) || checksum, chr(10) ORDER BY migration_name)) FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;'
+          source_rows="$(query sonlokma "$fingerprint")"
+          source_migrations="$(query sonlokma "$migration_fingerprint")"
+          test -n "$source_rows"
+          test -n "$source_migrations"
+          test "$source_rows" = "$(query sonlokma_restore "$fingerprint")"
+          test "$source_migrations" = "$(query sonlokma_restore "$migration_fingerprint")"
+          test "$(query sonlokma_restore 'SELECT count(*) FROM deployment_probe_child WHERE probe = 13;')" = 2
+          test "$(query sonlokma_restore "SELECT count(*) FROM pg_constraint WHERE conrelid = 'deployment_probe_child'::regclass AND contype = 'f' AND convalidated;")" = 1
+          test "$(query sonlokma_restore "INSERT INTO deployment_probe_child (probe, note) VALUES (13, 'sequence-probe') RETURNING id;" | head -n 1)" = 3
+          echo "PostgreSQL backup/restore verified: 2 rows, matching migration fingerprints, validated foreign key and next identity 3."
+      - name: Scan the built runtime image with Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+          trivy_dir="$(mktemp -d)"
+          trap 'rm -rf "$trivy_dir"' EXIT
+          archive=trivy_0.69.3_Linux-64bit.tar.gz
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.69.3/$archive" \
+            --output "$trivy_dir/$archive"
+          echo "1816b632dfe529869c740c0913e36bd1629cb7688bd5634f4a858c1d57c88b75  $trivy_dir/$archive" | sha256sum --check
+          tar -xzf "$trivy_dir/$archive" -C "$trivy_dir" trivy
+          image_id="$(docker inspect --format '{{.Image}}' "$(docker compose ps -q backend)")"
+          "$trivy_dir/trivy" image --image-src docker --scanners vuln,secret \
+            --severity MEDIUM,HIGH,CRITICAL --timeout 8m --no-progress \
+            --format json --output "$trivy_dir/report.json" "$image_id"
+          jq -r '
+            def findings: [.Results[]? | .Vulnerabilities[]?];
+            def secrets: [.Results[]? | .Secrets[]?];
+            "## Runtime image scan",
+            "", "Image: " + .ArtifactName,
+            "", (findings | group_by(.Severity)[] | "- " + .[0].Severity + ": " + (length|tostring)),
+            "- Secret findings: " + (secrets|length|tostring),
+            "", "| Target | Severity | Advisory | Package | Path | Installed | Fixed |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            (.Results[]? as $target | $target.Vulnerabilities[]? |
+              [$target.Target, .Severity, .VulnerabilityID, .PkgName, (.PkgPath // ""), .InstalledVersion, (.FixedVersion // "")] |
+              "| " + join(" | ") + " |")
+          ' "$trivy_dir/report.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '[.Results[]? | .Secrets[]?] | length == 0' "$trivy_dir/report.json" > /dev/null
+      - name: Remove isolated services and volume
+        if: always()
+        run: docker compose down --volumes --remove-orphans
