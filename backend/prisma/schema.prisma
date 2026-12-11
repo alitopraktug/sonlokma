@@ -82,6 +82,7 @@ model User {
   businesses     Business[]
   orders         Order[]
   pushDevices    PushDevice[]
+  adminBusinessDecisions AdminBusinessDecision[]
 }
 
 model Neighborhood {
@@ -110,9 +111,21 @@ model Business {
   status         BusinessStatus  @default(PENDING)
   packages       Package[]
   suspendedMeals SuspendedMeal[]
+  adminDecision AdminBusinessDecision?
 
   @@index([ownerId])
   @@index([neighborhoodId, status])
+}
+
+model AdminBusinessDecision {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId        String         @db.Uuid
+  actor          User           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  businessId     String         @unique @db.Uuid
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  previousStatus BusinessStatus
+  nextStatus     BusinessStatus
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
 }
 
 model Package {

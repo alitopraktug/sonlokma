@@ -7,8 +7,8 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../domain/order.dart';
+import 'order_cards.dart';
 import 'orders_providers.dart';
-import 'orders_screen.dart' show StatusIcon;
 import 'resume_payment_button.dart';
 
 /// PICKUP_REMINDER bildirimi buraya açılır.
