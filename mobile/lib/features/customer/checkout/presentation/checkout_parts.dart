@@ -54,10 +54,10 @@ class CheckoutSummary extends ConsumerWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.label, this.value, {this.bold = false, this.color});
+  const _Line(this.label, this.value, {this.bold = false});
   final String label;
   final String value;
-  final Color? color;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
