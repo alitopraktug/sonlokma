@@ -31,6 +31,20 @@ class AuthInterceptor extends QueuedInterceptor {
   final Dio _plainDio;
   final void Function() _onSessionExpired;
 
+  /// Bu interceptor'ın yaptığı yenilemeler: eski erişim token'ı → yenisi. Yalnız bu zincirdeki
+  /// token'larla tekrar denenir; çıkış + başka hesapla giriş sonrası depodaki token başka
+  /// oturumundur ve eski isteği onunla göndermek isteği yanlış hesaba yazar.
+  final _successor = <String, String>{};
+
+  bool _sameSession(String? from, String to) {
+    var t = from;
+    for (var i = 0; t != null && i < 32; i++) {
+      if (t == to) return true;
+      t = _successor[t];
+    }
+    return false;
+  }
+
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     if (options.extra[skipAuth] != true) {
@@ -54,8 +68,13 @@ class AuthInterceptor extends QueuedInterceptor {
 
     // Biz kuyrukta beklerken başka bir istek zaten yenilemiş.
     if (current != null && current != sentToken) {
-      return _retry(options, current, handler, err);
+      // Aynı oturumun yenilemesiyse yeni token'la tekrar dene; değilse (hesap değişmiş)
+      // isteği düşür, yeni oturumu da çıkış yaptırma.
+      if (_sameSession(sentToken, current)) return _retry(options, current, handler, err);
+      return handler.next(err);
     }
+    // Oturum kapanmışken gelen eski 401: yenileme yok, yeni oturuma dokunma.
+    if (current == null && sentToken != null) return handler.next(err);
 
     final refreshToken = await _storage.readRefreshToken();
     if (refreshToken == null) return _expire(handler, err);
@@ -69,10 +88,15 @@ class AuthInterceptor extends QueuedInterceptor {
         data: {'refreshToken': refreshToken},
       );
       pair = TokenPair.fromJson(res.data!);
-      await _storage.save(pair);
     } on DioException {
+      // Yenileme sürerken çıkış/başka giriş olduysa yeni oturumu düşürme.
+      if (await _storage.readRefreshToken() != refreshToken) return handler.next(err);
       return _expire(handler, err);
     }
+    // Yenileme sürerken oturum değiştiyse eski oturumun token'larını yazma, isteği tekrarlama.
+    if (await _storage.readRefreshToken() != refreshToken) return handler.next(err);
+    await _storage.save(pair);
+    if (sentToken != null) _successor[sentToken] = pair.accessToken;
     return _retry(options, pair.accessToken, handler, err);
   }
 
