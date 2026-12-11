@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { URL } from 'node:url';
@@ -52,13 +52,14 @@ test('admin review over HTTP and PostgreSQL', { skip: !integration }, async t =>
     }
   });
 
+  const phone = randomInt(100000000, 999999995);
   await db.user.createMany({
     data: [
       { id: admin, role: 'ADMIN', phoneVerified: true },
       { id: otherAdmin, role: 'ADMIN', phoneVerified: true },
       { id: unverified, role: 'ADMIN', phoneVerified: false },
       { id: customer, role: 'CUSTOMER', phoneVerified: true }
-    ]
+    ].map((user, index) => ({ ...user, phone: '+905' + (phone + index) }))
   });
   await db.neighborhood.create({
     data: { id: neighborhoodId, name: 'Admin test', district: 'Test', city: randomUUID(), lat: 41, lng: 29 }
