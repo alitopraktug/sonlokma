@@ -62,100 +62,182 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&family=Caveat:wght@600&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
 </head>
 <body>
+  <a class="skip" href="#icerik">İçeriğe geç</a>
+
   <header class="top">
     <a class="brand" href="/" aria-label="SonLokma ana sayfa">
-      <svg aria-hidden="true" width="32" height="32" viewBox="0 0 44 44"><rect width="44" height="44" rx="12" fill="#3B3F22"/><path d="M12 17h20l-1.6 17H13.6z" fill="#B4532A"/><path d="M17 17v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#F6EFE2" stroke-width="2.4"/></svg>
-      SonLokma
+      <img src="favicon.svg" alt="" width="34" height="34">
+      <span>SonLokma</span>
     </a>
-    <nav aria-label="Sayfa içi">
-      <a href="#nasil">Nasıl çalışır</a>
+    <nav aria-label="Ana menü">
+      <a href="#aksam">Nasıl çalışır</a>
       <a href="#aski">Askıda yemek</a>
       <a href="#isletme">İşletmeler</a>
-      <a href="#sss">SSS</a>
+      <a href="#fis">Sorular</a>
     </nav>
   </header>
 
-  <main>
+  <main id="icerik">
+    <!-- 1 · Giriş: ziyaretçinin saatine göre konuşan başlık + kraft etiket kolajı -->
     <section class="hero">
-      <div class="hero-text">
-        <p class="eyebrow">Mahallenin gün sonu uygulaması</p>
-        <h1>Günün son lokması çöpe değil, sana.</h1>
-        <p class="lead">Fırın, lokanta ve marketlerin akşam elinde kalan taze yemekleri sürpriz paketlerle %50–70 indirimli kurtar. İstersen bir paketi de askıya bırak, ihtiyacı olan biri ücretsiz alsın.</p>
+      <div class="hero-copy">
+        <p class="clock" aria-live="polite"><span class="clock-dot" aria-hidden="true"></span><span data-clock>Akşam yaklaşıyor.</span></p>
+        <h1>Günün <em>son lokması</em><br>çöpe değil, sana.</h1>
+        <p class="lead">Mahallendeki fırın, kafe, lokanta ve market akşam elinde kalan taze yemeği sürpriz paket yapar. Sen yarı fiyatına kurtarırsın; istersen bir paket de askıya bırakırsın.</p>
         <div class="cta">
           <a class="btn" href="#indir">Uygulamayı indir</a>
-          <a class="btn alt" href="#isletme">İşletmeni ekle</a>
+          <a class="link-arrow" href="#isletme">İşletmem var <span aria-hidden="true">→</span></a>
         </div>
-        <p class="note mono">Yakında Google Play ve App Store'da</p>
       </div>
-      <div class="hero-card" aria-hidden="true">
-        <div class="receipt">
-          <p class="r-title">Mahalle Fırını</p>
-          <p class="r-sub mono">— SÜRPRİZ PAKET —</p>
-          <dl class="mono">
-            <div><dt>Paket</dt><dd>Akşam Fırın Paketi</dd></div>
-            <div><dt>Teslim</dt><dd>19:00–20:00</dd></div>
-            <div><dt>Normalde</dt><dd><s>250,00 ₺</s></dd></div>
-            <div class="total"><dt>Sana</dt><dd>89,90 ₺</dd></div>
-          </dl>
-          <span class="stamp">SON 1!</span>
-        </div>
+
+      <div class="board" aria-label="Örnek sürpriz paketler">
+        <figure class="tag t1">
+          <img src="img/bakery.webp" alt="Simit, ekmek ve poğaçalı kraft kese" width="640" height="640">
+          <figcaption><b>Fırın</b><span>19:00 kapanış</span></figcaption>
+        </figure>
+        <figure class="tag t2">
+          <img src="img/restaurant.webp" alt="Pilav, sulu yemek ve çorbalı paket" width="640" height="640">
+          <figcaption><b>Lokanta</b><span>21:30 kapanış</span></figcaption>
+        </figure>
+        <figure class="tag t3">
+          <img src="img/cafe.webp" alt="Kek, kurabiye ve kahveli paket" width="640" height="640">
+          <figcaption><b>Kafe</b><span>22:00 kapanış</span></figcaption>
+        </figure>
+        <span class="price-stamp" aria-hidden="true">yarı<br>fiyatına</span>
       </div>
     </section>
 
-    <section id="nasil" class="band">
-      <h2>Nasıl çalışır?</h2>
-      <ol class="steps">
-        <li><span class="num mono">01</span><h3>Keşfet</h3><p>Konumunu ya da mahalleni seç, yakındaki gün sonu paketlerini haritada veya listede gör.</p></li>
-        <li><span class="num mono">02</span><h3>Ayır ve öde</h3><p>Paketi birkaç dokunuşla ayır, güvenli ödemeyle satın al. Fiyatlar her zaman kuruşu kuruşuna net.</p></li>
-        <li><span class="num mono">03</span><h3>Teslim al</h3><p>Belirtilen saatte işletmeye git, Teslim Fişi'ndeki QR kodu ya da kısa kodu okut, paketini al.</p></li>
+    <!-- 2 · Nasıl çalışır: akşam saat cetveli -->
+    <section id="aksam" class="evening">
+      <div class="evening-head">
+        <h2>Bir akşamın<br>hikâyesi</h2>
+        <p>Uygulamayı açtığın andan paketi eline aldığın ana kadar, gerçek bir akşam böyle geçer.</p>
+      </div>
+      <ol class="ruler">
+        <li style="--at: 2%">
+          <time>18:00</time>
+          <h3>Vitrin dolu kalır</h3>
+          <p>İşletme gün sonu ürünlerini paketler, fiyatını ve teslim saatini girer.</p>
+        </li>
+        <li style="--at: 27%">
+          <time>18:40</time>
+          <h3>Sen keşfedersin</h3>
+          <p>Haritada ya da listede, konumuna veya seçtiğin mahalleye yakın paketleri görürsün.</p>
+        </li>
+        <li style="--at: 52%">
+          <time>18:45</time>
+          <h3>Ayırır, ödersin</h3>
+          <p>Birkaç dokunuşla paketi ayırırsın. Ödeme güvenli, tutar kuruşu kuruşuna belli.</p>
+        </li>
+        <li style="--at: 77%">
+          <time>19:30</time>
+          <h3>Fişini okutursun</h3>
+          <p>Teslim Fişi'ndeki QR kodu ya da kısa kodu okutur, paketini alırsın.</p>
+        </li>
       </ol>
     </section>
 
-    <section id="aski" class="split">
-      <div>
-        <p class="eyebrow">Anadolu'nun eski geleneği, yeni haliyle</p>
+    <!-- 3 · Askıda yemek: etkileşimli askılık -->
+    <section id="aski" class="hook">
+      <div class="hook-copy">
         <h2>Askıda yemek</h2>
-        <p>Bir paketin parasını öde, askıya bırak. İhtiyacı olan biri onu ücretsiz alır; kimin bıraktığı, kimin aldığı kimseye gösterilmez. Herkes günde bir paket alabilir, kalan paketler bir sonraki teslim saatine devredilir.</p>
-        <p>Bıraktığın paket alındığında sana bir bildirim gelir. O kadar.</p>
+        <p class="lead">Eskiden fırında bir ekmeğin parası ödenir, askıya asılırdı. İhtiyacı olan gelir, sormadan alırdı. Biz bu geleneği uygulamaya taşıdık.</p>
+        <ul class="rules">
+          <li><b>Anonim.</b> Kimin bıraktığı da, kimin aldığı da gösterilmez.</li>
+          <li><b>Adil.</b> Herkes günde bir paket alabilir.</li>
+          <li><b>Boşa gitmez.</b> Alınmayan paket bir sonraki teslim saatine devreder.</li>
+          <li><b>Haber verir.</b> Bıraktığın paket alındığında bildirim gelir.</li>
+        </ul>
       </div>
-      <ul class="facts" aria-label="Askıda yemek kuralları">
-        <li><b class="mono">1–10</b><span>paket tek seferde bırakılabilir</span></li>
-        <li><b class="mono">1/gün</b><span>kişi başı ücretsiz alım</span></li>
-        <li><b class="mono">%100</b><span>anonim</span></li>
-      </ul>
+
+      <div class="rail-box">
+        <div class="rail" aria-hidden="true">
+          <div class="bar"></div>
+          <div class="pegs" data-pegs></div>
+        </div>
+        <div class="stepper" role="group" aria-label="Askıya bırakılacak paket sayısı">
+          <button type="button" data-step="-1" aria-label="Bir paket azalt">−</button>
+          <output data-count aria-live="polite">3</output>
+          <button type="button" data-step="1" aria-label="Bir paket artır">+</button>
+        </div>
+        <p class="stepper-note" data-note>3 paket bırakırsan, akşam 3 kişi sofraya oturur.</p>
+      </div>
     </section>
 
-    <section id="isletme" class="band dark">
-      <h2>İşletmen için</h2>
-      <p class="lead">Akşam elinde kalan ürünleri çöpe atmak yerine yeni müşterilere ulaştır.</p>
-      <ul class="perks">
-        <li><h3>Dakikalar içinde paket</h3><p>Paketi, fiyatı ve teslim saatini gir, yayınla.</p></li>
-        <li><h3>QR ile hızlı teslim</h3><p>Müşterinin kodunu okut, sipariş tek dokunuşla teslim edilmiş olur.</p></li>
-        <li><h3>Askı havuzu</h3><p>Mahallene bırakılan askıdaki paketleri tek ekrandan takip et.</p></li>
-      </ul>
-      <a class="btn light" href="#indir">Ön kayıt yakında</a>
+    <!-- 4 · İşletmeler: koyu zemin, vitrin çıkartması -->
+    <section id="isletme" class="shop">
+      <div class="shop-copy">
+        <h2>Akşam vitrinde kalan, yarın çöpe gitmesin.</h2>
+        <p class="lead">SonLokma'da paket açmak birkaç dakika sürer. Siz ürünü hazırlayın; müşteriyi, ödemeyi ve teslim kaydını uygulama halletsin.</p>
+        <dl class="shop-list">
+          <div><dt>Paketini yayınla</dt><dd>Ne olduğunu, kaç adet ve hangi saatte teslim edileceğini gir. Fotoğraf eklemesen de paket şık görünür.</dd></div>
+          <div><dt>QR ile teslim et</dt><dd>Müşterinin fişini okut, sipariş tek dokunuşla teslim edilmiş olur. Kamera çalışmazsa kısa kodu yaz.</dd></div>
+          <div><dt>Askıyı yönet</dt><dd>Mahallene bırakılan askıdaki paketleri ve devredenleri tek ekrandan gör.</dd></div>
+        </dl>
+        <a class="btn light" href="#indir">Ön kayıt yakında</a>
+      </div>
+      <div class="sticker" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <defs><path id="circ" d="M100,100 m-74,0 a74,74 0 1,1 148,0 a74,74 0 1,1 -148,0"/></defs>
+          <circle cx="100" cy="100" r="96" fill="#F6EFE2"/>
+          <circle cx="100" cy="100" r="88" fill="none" stroke="#3B3F22" stroke-width="2" stroke-dasharray="3 5"/>
+          <text font-family="IBM Plex Mono" font-size="12.5" letter-spacing="3" fill="#3B3F22"><textPath href="#circ">BURADA SONLOKMA VAR · GÜN SONU PAKETİ ·</textPath></text>
+          <g transform="translate(70 66) scale(1.4)"><rect width="44" height="44" rx="12" fill="#3B3F22"/><path d="M12 17h20l-1.6 17H13.6z" fill="#B4532A"/><path d="M17 17v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#F6EFE2" stroke-width="2.4"/></g>
+        </svg>
+      </div>
     </section>
 
-    <section id="sss" class="faq">
-      <h2>Sık sorulan sorular</h2>
-      <details><summary>Sürpriz paketin içinde ne olur?</summary><p>İçerik, işletmenin o gün elinde kalan ürünlere göre değişir. Uygulamada işletmenin "Genellikle içinde" notunu ve olası alerjenleri görebilirsin.</p></details>
-      <details><summary>Paketi teslim almazsam ne olur?</summary><p>Teslim saati geçen siparişler "süresi doldu" olarak işaretlenir. Saatini uygulamadan ve Teslim Fişi'nden takip edebilirsin.</p></details>
-      <details><summary>Askıdan kimler alabilir?</summary><p>Uygulamaya telefonla kayıtlı herkes günde bir paket alabilir. Kimlik ya da gerekçe sorulmaz.</p></details>
-      <details><summary>Hangi mahallelerde var?</summary><p>Uygulamada katılan işletmelerin bulunduğu mahalleler listelenir. Mahallendeki işletmeler katıldıkça liste büyür.</p></details>
+    <!-- 5 · SSS: uzun bir fiş -->
+    <section id="fis" class="receipt-wrap">
+      <div class="receipt">
+        <header class="r-head">
+          <p class="r-brand">SonLokma</p>
+          <p class="r-meta">MERAK EDİLENLER · FİŞ NO 0001</p>
+        </header>
+        <details>
+          <summary><span>Sürpriz paketin içinde ne olur?</span><span class="r-qty">01</span></summary>
+          <p>İçerik, işletmenin o gün elinde kalan ürünlere göre değişir. Uygulamada işletmenin "Genellikle içinde" notunu ve olası alerjenleri görebilirsin.</p>
+        </details>
+        <details>
+          <summary><span>Paketi teslim almazsam ne olur?</span><span class="r-qty">02</span></summary>
+          <p>Teslim saati geçen siparişler "süresi doldu" olarak işaretlenir. Saatini uygulamadan ve Teslim Fişi'nden takip edebilirsin.</p>
+        </details>
+        <details>
+          <summary><span>Askıdan kimler alabilir?</span><span class="r-qty">03</span></summary>
+          <p>Uygulamaya telefonla kayıtlı herkes günde bir paket alabilir. Kimlik ya da gerekçe sorulmaz.</p>
+        </details>
+        <details>
+          <summary><span>Hangi mahallelerde var?</span><span class="r-qty">04</span></summary>
+          <p>Uygulamada katılan işletmelerin bulunduğu mahalleler listelenir. Mahallendeki işletmeler katıldıkça liste büyür.</p>
+        </details>
+        <footer class="r-foot">
+          <span>TOPLAM</span><span>Bol bol teşekkür</span>
+        </footer>
+      </div>
     </section>
 
-    <section id="indir" class="final">
-      <h2>Bu akşam bir paket kurtar.</h2>
-      <p class="note mono">Yakında Google Play ve App Store'da</p>
+    <!-- 6 · Kapanış: yırtılabilir bilet -->
+    <section id="indir" class="ticket-wrap">
+      <div class="ticket">
+        <div class="ticket-main">
+          <h2>Bu akşam bir paket kurtar.</h2>
+          <p>SonLokma yakında Google Play ve App Store'da.</p>
+        </div>
+        <div class="ticket-stub">
+          <span class="hand">kendine<br>ya da askıya</span>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="foot">
     <span>© 2026 SonLokma</span>
+    <span>Gün sonu yemeği çöpe değil, sofraya.</span>
   </footer>
 </body>
 </html>
