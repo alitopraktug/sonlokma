@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sonlokma/core/auth/auth_repository.dart';
@@ -51,5 +53,31 @@ void main() {
     await repo.registerDeviceToken('fcm-1');
     await repo.logout();
     verify(() => storage.clear()).called(1);
+  });
+
+  test("çıkış, sürmekte olan kaydı bekler ve o token'ı siler", () async {
+    final post = Completer<dynamic>();
+    when(() => api.post<dynamic>(any(), data: any(named: 'data'))).thenAnswer((_) => post.future);
+    final register = repo.registerDeviceToken('fcm-1');
+    final logout = repo.logout();
+    await pumpEventQueue();
+    verifyNever(() => api.delete<dynamic>(any(), data: any(named: 'data')));
+
+    post.complete(null);
+    await register;
+    await logout;
+    verifyInOrder([
+      () => api.delete<dynamic>(_path, data: {'token': 'fcm-1'}),
+      () => storage.clear(),
+    ]);
+  });
+
+  test('silme başarısız olsa da eski token sonraki çıkışta tekrar gönderilmez', () async {
+    when(() => api.delete<dynamic>(any(), data: any(named: 'data')))
+        .thenThrow(const ApiError(code: ApiErrorCode.network));
+    await repo.registerDeviceToken('fcm-1');
+    await repo.logout();
+    await repo.logout();
+    verify(() => api.delete<dynamic>(any(), data: any(named: 'data'))).called(1);
   });
 }
