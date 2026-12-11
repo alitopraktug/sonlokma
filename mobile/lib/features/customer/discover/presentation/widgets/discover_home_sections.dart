@@ -80,7 +80,7 @@ class SuspendedStrip extends ConsumerWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Mahallende askıda $count paket var',
+                  Text('Listedeki işletmelerde askıda $count paket',
                       style: t.textTheme.titleMedium?.copyWith(color: palette.cream)),
                   Text(
                       on

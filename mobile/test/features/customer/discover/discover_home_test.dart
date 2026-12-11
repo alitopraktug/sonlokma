@@ -87,7 +87,7 @@ void main() {
         pkg('2', biz: 'a', aski: 3), // aynı işletmenin havuzu
         pkg('3', biz: 'b', aski: 2),
       ]);
-      expect(find.text('Mahallende askıda 5 paket var'), findsOneWidget);
+      expect(find.text('Listedeki işletmelerde askıda 5 paket'), findsOneWidget);
     });
 
     testWidgets('askı yoksa şerit gösterilmez', (t) async {
