@@ -148,6 +148,7 @@ model Order {
   type                 OrderType
   quantity             Int
   totalPrice           Int
+  originalUnitPrice    Int?
   status               OrderStatus
   idempotencyKey       String          @db.Uuid
   reservationExpiresAt DateTime        @db.Timestamptz(3)
