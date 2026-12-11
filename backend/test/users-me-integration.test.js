@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { PrismaClient } from '@prisma/client';
+import express from 'express';
+import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
+import { createRefreshService, issueTokens } from '../src/modules/auth/session-service.js';
+import { createUsersRouter } from '../src/modules/users/users-routes.js';
+
+const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
+
+test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf sipariş anı fiyatından',
+  { skip: !integration }, async t => {
+    const db = new PrismaClient();
+    const secret = randomBytes(32).toString('hex');
+    const userId = randomUUID();
+    const ownerId = randomUUID();
+    const neighborhoodId = randomUUID();
+    const businessId = randomUUID();
+    const packageId = randomUUID();
+    const app = express();
+    app.use('/me', createUsersRouter(db, createAccessTokenMiddleware(db, () => secret)));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}/me`;
+    t.after(async () => {
+      server.closeAllConnections();
+      await new Promise(r => server.close(r));
+      try {
+        await db.order.deleteMany({ where: { userId } });
+        await db.package.deleteMany({ where: { id: packageId } });
+        await db.business.deleteMany({ where: { id: businessId } });
+        await db.neighborhood.deleteMany({ where: { id: neighborhoodId } });
+        await db.user.deleteMany({ where: { id: { in: [userId, ownerId] } } });
+      } finally {
+        await db.$disconnect();
+      }
+    });
+
+    const n = randomInt(100_000_000, 999_999_998);
+    await db.user.createMany({ data: [
+      { id: userId, phone: '+905' + n, phoneVerified: true, name: 'Ayşe' },
+      { id: ownerId, phone: '+905' + (n + 1), phoneVerified: true, role: 'BUSINESS' }
+    ] });
+    await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Moda', district: 'Kadıköy', city: randomUUID(), lat: 41, lng: 29 } });
+    await db.business.create({ data: { id: businessId, ownerId, neighborhoodId, name: 'Fırın', category: 'BAKERY',
+      status: 'APPROVED', address: 'A', lat: 41, lng: 29 } });
+    const now = Date.now();
+    await db.package.create({ data: { id: packageId, businessId, title: 'Paket', category: 'BAKERY',
+      originalPrice: 99999, price: 5000, quantity: 5, available: 5, status: 'ACTIVE',
+      pickupStart: new Date(now), pickupEnd: new Date(now + 3_600_000) } });
+    const order = { userId, packageId, type: 'PURCHASE', status: 'PICKED_UP', idempotencyKey: randomUUID(),
+      reservationExpiresAt: new Date(now) };
+    await db.order.createMany({ data: [
+      { ...order, quantity: 2, totalPrice: 10000, originalUnitPrice: 15000 },
+      { ...order, idempotencyKey: randomUUID(), quantity: 1, totalPrice: 5000 } // eski sipariş, fiyatı yok
+    ] });
+
+    const tokens = await db.$transaction(tx => issueTokens(tx, { id: userId, role: 'CUSTOMER' }, secret, now));
+    const auth = { Authorization: `Bearer ${tokens.accessToken}` };
+
+    const me = await (await fetch(base, { headers: auth })).json();
+    assert.equal(me.phoneVerified, true);
+    // Paketin güncel normal fiyatı (999,99) değil, sipariş anındaki 150,00 kullanılır.
+    assert.deepEqual(me.impact, { packagesSaved: 3, moneySaved: 20000 });
+
+    // Silme ve yenileme aynı anda: yenileme silmeden sonra sıralanırsa token alamaz.
+    const refresh = createRefreshService({ db, jwtSecret: secret });
+    const [del, refreshed] = await Promise.all([
+      fetch(base, { method: 'DELETE', headers: auth }),
+      refresh({ refreshToken: tokens.refreshToken })
+    ]);
+    assert.equal(del.status, 204);
+    const user = await db.user.findUnique({ where: { id: userId } });
+    assert.ok(user.deletedAt);
+    assert.equal(user.phone, null);
+    assert.equal(await db.refreshSession.count({ where: { userId } }), 0,
+      'yenileme silmeyle yarışsa bile silinen hesaba oturum kalmamalı');
+    // Yenileme önce bittiyse yeni oturumu da silme tarafından silinmiştir (yukarıdaki sayım).
+    void refreshed;
+    assert.equal((await fetch(base, { headers: auth })).status, 401);
+    assert.equal((await fetch(base, { method: 'DELETE', headers: auth })).status, 401);
+  });
