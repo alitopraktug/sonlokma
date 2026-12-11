@@ -23,6 +23,7 @@ class AuthInterceptor extends QueuedInterceptor {
 
   static const skipAuth = 'skipAuth';
   static const _retried = 'authRetried';
+  static const _generation = 'authGeneration';
 
   final TokenStorage _storage;
 
@@ -31,24 +32,15 @@ class AuthInterceptor extends QueuedInterceptor {
   final Dio _plainDio;
   final void Function() _onSessionExpired;
 
-  /// Bu interceptor'ın yaptığı yenilemeler: eski erişim token'ı → yenisi. Yalnız bu zincirdeki
-  /// token'larla tekrar denenir; çıkış + başka hesapla giriş sonrası depodaki token başka
-  /// oturumundur ve eski isteği onunla göndermek isteği yanlış hesaba yazar.
-  final _successor = <String, String>{};
-
-  bool _sameSession(String? from, String to) {
-    var t = from;
-    for (var i = 0; t != null && i < 32; i++) {
-      if (t == to) return true;
-      t = _successor[t];
-    }
-    return false;
-  }
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
     if (options.extra[skipAuth] != true) {
-      final token = await _storage.readAccessToken();
+      // Token ve oturum kuşağı tek seferde okunur; 401'de bu isteğin hangi oturuma ait
+      // olduğu kuşaktan anlaşılır.
+      final snap = await _storage.snapshot();
+      options.extra[_generation] = snap.generation;
+      final token = snap.accessToken;
       if (token != null) options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);
@@ -64,20 +56,21 @@ class AuthInterceptor extends QueuedInterceptor {
     }
 
     final sentToken = _bearer(options.headers['Authorization']);
-    final current = await _storage.readAccessToken();
+    final generation = options.extra[_generation] as int?;
+    final snap = await _storage.snapshot(); // access + refresh + kuşak birlikte
 
-    // Biz kuyrukta beklerken başka bir istek zaten yenilemiş.
-    if (current != null && current != sentToken) {
-      // Aynı oturumun yenilemesiyse yeni token'la tekrar dene; değilse (hesap değişmiş)
-      // isteği düşür, yeni oturumu da çıkış yaptırma.
-      if (_sameSession(sentToken, current)) return _retry(options, current, handler, err);
-      return handler.next(err);
+    // İstek gönderildikten sonra çıkış ya da başka hesapla giriş olduysa: bu istek eski
+    // oturumundur. Yeni oturumun token'ıyla tekrar denenmez, yenileme yapılmaz, yeni oturum
+    // çıkışa zorlanmaz.
+    if (generation == null || snap.generation != generation) return handler.next(err);
+
+    // Aynı oturumda biz kuyrukta beklerken başka bir istek zaten yenilemiş.
+    if (snap.accessToken != null && snap.accessToken != sentToken) {
+      return _retry(options, snap.accessToken!, handler, err);
     }
-    // Oturum kapanmışken gelen eski 401: yenileme yok, yeni oturuma dokunma.
-    if (current == null && sentToken != null) return handler.next(err);
 
-    final refreshToken = await _storage.readRefreshToken();
-    if (refreshToken == null) return _expire(handler, err);
+    final refreshToken = snap.refreshToken;
+    if (refreshToken == null) return _expire(handler, err, generation);
 
     // Yalnızca refresh isteğinin kendisi try içinde: tekrar denenen isteğin hatası
     // "refresh başarısız" sanılıp kullanıcıyı çıkış yaptırmasın.
@@ -89,14 +82,10 @@ class AuthInterceptor extends QueuedInterceptor {
       );
       pair = TokenPair.fromJson(res.data!);
     } on DioException {
-      // Yenileme sürerken çıkış/başka giriş olduysa yeni oturumu düşürme.
-      if (await _storage.readRefreshToken() != refreshToken) return handler.next(err);
-      return _expire(handler, err);
+      return _expire(handler, err, generation);
     }
-    // Yenileme sürerken oturum değiştiyse eski oturumun token'larını yazma, isteği tekrarlama.
-    if (await _storage.readRefreshToken() != refreshToken) return handler.next(err);
-    await _storage.save(pair);
-    if (sentToken != null) _successor[sentToken] = pair.accessToken;
+    // Yazma, kuşak kontrolüyle aynı kilit içinde: arada oturum değiştiyse hiçbir şey yazılmaz.
+    if (!await _storage.saveIfCurrent(pair, generation)) return handler.next(err);
     return _retry(options, pair.accessToken, handler, err);
   }
 
@@ -115,9 +104,9 @@ class AuthInterceptor extends QueuedInterceptor {
     }
   }
 
-  Future<void> _expire(ErrorInterceptorHandler handler, DioException err) async {
-    await _storage.clear();
-    _onSessionExpired();
+  Future<void> _expire(ErrorInterceptorHandler handler, DioException err, int generation) async {
+    // Yalnız bu isteğin oturumu hâlâ geçerliyse düşürülür; arada girilmiş yeni oturum silinmez.
+    if (await _storage.clearIfCurrent(generation)) _onSessionExpired();
     handler.next(err);
   }
 
