@@ -143,7 +143,6 @@ class _ImpactGrid extends StatelessWidget {
   const _ImpactGrid(this.i);
   final Impact i;
 
-  static String _kg(double v) => '${v.toStringAsFixed(1).replaceAll('.', ',')} kg';
 
   @override
   Widget build(BuildContext context) {
@@ -172,13 +171,9 @@ class _ImpactGrid extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 10),
-      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _ImpactTile(Icons.scale_outlined, 'israf önlendi', i.kgSaved, _kg),
-        const SizedBox(width: 10),
-        _ImpactTile(Icons.savings_outlined, 'tasarruf', i.moneySaved.toDouble(), (v) => Fmt.kurus(v.round())),
-        const SizedBox(width: 10),
-        _ImpactTile(Icons.cloud_outlined, 'CO₂e (yaklaşık)', i.co2Kg, _kg),
-      ])),
+      Row(children: [
+        _ImpactTile(Icons.savings_outlined, 'tasarruf ettin', i.moneySaved.toDouble(), (v) => Fmt.kurus(v.round())),
+      ]),
     ]);
   }
 }
