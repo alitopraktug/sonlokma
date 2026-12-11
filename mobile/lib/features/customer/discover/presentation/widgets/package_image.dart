@@ -16,6 +16,7 @@ class PackageImage extends StatelessWidget {
     this.representative = false,
     this.showLabel = false,
     this.compactLabel = false,
+    this.labelOffset,
   });
 
   final String? url;
@@ -29,6 +30,9 @@ class PackageImage extends StatelessWidget {
 
   /// Gerektiğinde "Temsili görsel" etiketini göster.
   final bool showLabel;
+
+  /// Etiketin sol-alt köşeden uzaklığı (üstüne binen içerik varsa).
+  final Offset? labelOffset;
 
   /// Küçük küçük resimlerde kısa etiket ("Temsili").
   final bool compactLabel;
@@ -44,7 +48,10 @@ class PackageImage extends StatelessWidget {
     if (!showLabel || !label) return image;
     return Stack(fit: StackFit.expand, children: [
       image,
-      Positioned(left: compactLabel ? 4 : 8, bottom: compactLabel ? 4 : 8, child: _Label(compact: compactLabel)),
+      Positioned(
+          left: labelOffset?.dx ?? (compactLabel ? 4 : 8),
+          bottom: labelOffset?.dy ?? (compactLabel ? 4 : 8),
+          child: _Label(compact: compactLabel)),
     ]);
   }
 

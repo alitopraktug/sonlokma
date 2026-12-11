@@ -26,7 +26,7 @@ void main() {
     profile = MockProfileRepository();
     auth = MockAuthRepository();
     when(() => profile.me()).thenAnswer((_) async => const Profile(
-        user: _user, impact: Impact(packagesSaved: 3, kgSaved: 2, moneySaved: 15000)));
+        user: _user, impact: Impact(packagesSaved: 3, moneySaved: 15000)));
     when(() => auth.restoreSession()).thenAnswer((_) async => _user);
     when(() => auth.logout()).thenAnswer((_) async {});
   });
