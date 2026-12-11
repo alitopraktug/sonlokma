@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { issueTokens } from './session-service.js';
+import { lockActiveUser } from '../users/user-lock.js';
 
 const minute = 60_000;
 const userFields = { id: true, name: true, email: true, phone: true, role: true,
@@ -63,6 +64,9 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, clock = Da
         user = await tx.user.create({ data: { phone, name, role: role ?? 'CUSTOMER',
           phoneVerified: true, kvkkAcceptedAt: new Date(now) }, select: userFields });
       } else {
+        // Hesap silme ile yarışmasın: satır kilitlenir ve aktiflik transaction içinde yeniden
+        // kontrol edilir. Silme önce bittiyse giriş reddedilir (telefon artık bu hesaba ait değil).
+        if (!await lockActiveUser(tx, user.id, 'update')) return invalid();
         user = await tx.user.update({ where: { id: user.id }, data: { phoneVerified: true }, select: userFields });
       }
       await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '', failures: 0, lockedUntil: null } });
