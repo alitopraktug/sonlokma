@@ -25,7 +25,7 @@
 ## Durum
 
 - Uygulama geliştirme aşamasındadır; Google Play ve App Store yayını planlanmaktadır.
-- İlk olarak İstanbul'daki seçili mahallelerde başlanacaktır.
+- Uygulamada katılan işletmelerin bulunduğu mahalleler listelenir.
 
 ## Bağlantılar
 
