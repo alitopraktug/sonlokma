@@ -23,7 +23,14 @@ class PackageCard extends StatelessWidget {
             SizedBox.square(
               dimension: 96,
               // cacheWidth: liste performansı, tam boy görseli decode etme.
-              child: PackageImage(url: p.imageUrl, category: p.category, cacheWidth: 192),
+              child: PackageImage(
+                url: p.imageUrl,
+                category: p.category,
+                cacheWidth: 192,
+                representative: p.photoIsRepresentative,
+                showLabel: true,
+                compactLabel: true,
+              ),
             ),
             Expanded(
               child: Padding(

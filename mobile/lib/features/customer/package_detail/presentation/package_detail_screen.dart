@@ -58,18 +58,13 @@ class _Body extends StatelessWidget {
         AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(fit: StackFit.expand, children: [
-            PackageImage(url: p.imageUrl, category: p.business.category),
-            // Görsel gerçek paket değilse (temsili fotoğraf ya da illüstrasyon) kullanıcı yanıltılmasın.
-            if (p.photoIsRepresentative || p.imageUrl == null)
-              Positioned(
-                left: 8,
-                bottom: 8,
-                child: Chip(
-                  key: const Key('photo_representative'),
-                  visualDensity: VisualDensity.compact,
-                  label: const Text('Temsili görsel'),
-                ),
-              ),
+            // Etiket gerçekte gösterilen görsele bağlı: illüstrasyona düşüldüyse ya da fotoğraf temsiliyse.
+            PackageImage(
+              url: p.imageUrl,
+              category: p.business.category,
+              representative: p.photoIsRepresentative,
+              showLabel: true,
+            ),
           ]),
         ),
         Padding(
