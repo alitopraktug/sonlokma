@@ -159,4 +159,19 @@ void main() {
     expect(tokens.deleted, 1);
     expect(storage.access, isNull);
   });
+
+  test("A'nın getToken'ı hiç dönmese de B'nin kaydı engellenmez", () async {
+    await c.read(authControllerProvider.future);
+    await login('A');
+    await settle();
+    expect(tokens.calls, hasLength(1)); // A asılı kaldı, hiç tamamlanmayacak
+
+    await c.read(authControllerProvider.notifier).logout();
+    await login('B');
+    await settle();
+    expect(tokens.calls, hasLength(2), reason: "B'nin getToken'ı A'yı beklemeden çağrılmalı");
+    tokens.calls[1].complete('fcm-B');
+    await settle();
+    expect(posted, ['fcm-B@access-B']);
+  });
 }
