@@ -308,8 +308,18 @@ paths:
     post:
       tags: [payments]
       summary: iyzico ödeme formu adresi döner (WebView)
+      description: >
+        Doğrulanmış telefon hesaptan alınır. Ad ve soyad checkout sırasında ayrı firstName ve lastName alanlarıyla alınır.
+        Eksik alıcı ve fatura alanları istekle tamamlanabilir. Sipariş tutarı,
+        sepet ve istemci IP bilgisi sunucu tarafından belirlenir.
+        Rezervasyona 120 saniye veya daha az kaldığında yeni ödeme formu açılmaz.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckoutBuyerInput' }
       responses:
         '200':
           description: Ödeme sayfası
@@ -320,7 +330,41 @@ paths:
                 required: [paymentPageUrl]
                 properties:
                   paymentPageUrl: { type: string, format: uri }
-        '409': { $ref: '#/components/responses/Error' }
+        '400':
+          description: Eksik zorunlu alıcı bilgileri veya geçersiz girdi
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [code, message, missing]
+                    properties:
+                      code: { type: string, enum: [BUYER_INFO_REQUIRED] }
+                      message: { type: string }
+                      missing:
+                        type: array
+                        minItems: 1
+                        uniqueItems: true
+                        items: { type: string }
+                  - type: object
+                    required: [code, message]
+                    properties:
+                      code: { type: string, enum: [VALIDATION_ERROR] }
+                      message: { type: string }
+              example: { code: BUYER_INFO_REQUIRED, message: Eksik alıcı bilgileri bulunmaktadır., missing: [lastName, email] }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: >
+            Kalan süre sıfırdan büyük ve en fazla 120 saniyeyse RESERVATION_TOO_SHORT,
+            süre dolmuşsa RESERVATION_EXPIRED döner.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                tooShort:
+                  value: { code: RESERVATION_TOO_SHORT, message: Ödeme başlatmak için yeterli süre kalmadı. }
+                expired:
+                  value: { code: RESERVATION_EXPIRED, message: Rezervasyon süresi doldu. }
 
   /payments/callback:
     post:
@@ -651,6 +695,8 @@ components:
         - FORBIDDEN
         - NOT_FOUND
         - OUT_OF_STOCK
+        - BUYER_INFO_REQUIRED
+        - RESERVATION_TOO_SHORT
         - RESERVATION_EXPIRED
         - PAYMENT_FAILED
         - OTP_INVALID
@@ -788,6 +834,42 @@ components:
         createdAt: { type: string, format: date-time }
         claimedAt: { type: string, format: date-time, nullable: true }
 
+    CheckoutBuyerInput:
+      type: object
+      additionalProperties: false
+      description: >
+        Telefon oturum sahibinin doğrulanmış hesabından alınır. Ödeme tutarı
+        siparişte kayıtlı totalPrice değeridir (kuruş). İstemci bu iki alanı göndermez.
+        Alanlar yalnızca eksik gerçek bilgileri tamamlamak içindir. Gerekli bilgi
+        eksikse sunucu 400 döndürür. Kimlik bilgisi ve elden teslim adresi için
+        zorunluluklar iyzico teyidiyle kesinleşir. TCKN veritabanına veya loglara yazılmaz.
+        Ad, soyad ve e-postanın sonraki ödemelerde profil üzerinden kullanılması ayrı ekip kararıdır.
+        Fatura adresi müşterinin gerçek adresidir. Elden teslimde shippingAddress alanının
+        işletme adresinden sunucuda üretilmesi iyzico teyidine bağlıdır.
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Alıcının gerçek adı. Hesaptaki birleşik isim otomatik bölünmez.
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Alıcının gerçek soyadı. Eksikse checkout öncesinde ayrı olarak alınır.
+        email: { type: string, format: email, maxLength: 254 }
+        identityNumber: { type: string, minLength: 1, maxLength: 32 }
+        billingAddress: { $ref: '#/components/schemas/CheckoutAddress' }
+    CheckoutAddress:
+      type: object
+      additionalProperties: false
+      required: [contactName, address, city, country]
+      properties:
+        contactName: { type: string, minLength: 1, maxLength: 200 }
+        address: { type: string, minLength: 1, maxLength: 500 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        country: { type: string, minLength: 1, maxLength: 100 }
+        zipCode: { type: string, minLength: 1, maxLength: 20 }
     PackageInput:
       type: object
       required: [title, category, originalPrice, price, quantity, pickupStart, pickupEnd]
@@ -797,7 +879,7 @@ components:
         contentHints: { type: array, items: { type: string } }
         allergens: { type: array, items: { $ref: '#/components/schemas/Allergen' } }
         originalPrice: { type: integer, description: kuruş }
-        price: { type: integer, description: kuruş }
+        price: { type: integer, minimum: 1, description: kuruş }
         quantity: { type: integer, minimum: 1 }
         pickupStart: { type: string, format: date-time }
         pickupEnd: { type: string, format: date-time }
