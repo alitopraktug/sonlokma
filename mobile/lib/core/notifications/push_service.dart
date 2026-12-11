@@ -132,7 +132,9 @@ final pushBootstrapProvider = Provider<void>((ref) {
     final push = ref.read(pushServiceProvider);
     queue = queue.then((_) async {
       if (before != null) await push.stop();
-      if (after != null) await push.start();
+      // start beklenmez: eski oturumun geciken getToken'ı sonraki geçişleri kilitlemesin.
+      // Oturum numaraları geç gelen sonucun yanlış hesaba yazılmasını zaten engeller.
+      if (after != null) unawaited(push.start().catchError((Object e) => debugPrint('Push kaydı başarısız: $e')));
     }).catchError((Object e) => debugPrint('Push oturum geçişi başarısız: $e'));
   }, fireImmediately: true);
 });
