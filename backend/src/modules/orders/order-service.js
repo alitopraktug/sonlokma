@@ -39,7 +39,7 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
     }
 
     const [pack] = await tx.$queryRaw`
-      SELECT p.id, p.available, p.price, p.status::text AS status, p."pickupEnd", p.suspendable
+      SELECT p.id, p.available, p.price, p."originalPrice", p.status::text AS status, p."pickupEnd", p.suspendable
       FROM "Package" p JOIN "Business" b ON b.id = p."businessId"
       WHERE p.id = ${packageId}::uuid AND b.status = 'APPROVED'
       FOR UPDATE OF p FOR SHARE OF b
@@ -72,7 +72,8 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
 
     const order = await tx.order.create({
       data: {
-        userId, packageId, quantity, totalPrice, idempotencyKey, type, status: 'PENDING_PAYMENT',
+        userId, packageId, quantity, totalPrice, originalUnitPrice: pack.originalPrice,
+        idempotencyKey, type, status: 'PENDING_PAYMENT',
         createdAt: now, reservationExpiresAt: new Date(now.getTime() + reservationMs)
       },
       select: orderFields
