@@ -49,4 +49,49 @@ void main() {
     await t.pumpAndSettle();
     expect(assetOf(t), 'assets/illustrations/restaurant.webp');
   });
+
+  group('"Temsili görsel" etiketi gerçekte gösterilen görsele bağlı', () {
+    const label = Key('photo_representative');
+
+    testWidgets('adres yoksa illüstrasyonla birlikte etiket görünür', (t) async {
+      await pump(t, const PackageImage(url: null, category: BusinessCategory.CAFE, showLabel: true));
+      expect(find.byKey(label), findsOneWidget);
+    });
+
+    testWidgets('adres boşsa etiket görünür', (t) async {
+      await pump(t, const PackageImage(url: '', category: BusinessCategory.CAFE, showLabel: true));
+      expect(find.byKey(label), findsOneWidget);
+    });
+
+    testWidgets('fotoğraf açılamayınca illüstrasyona düşer ve etiket görünür', (t) async {
+      await pump(t, const PackageImage(
+          url: 'https://cdn.example/p.jpg', category: BusinessCategory.BAKERY, showLabel: true));
+      expect(find.byKey(label), findsNothing); // henüz yükleniyor
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('package_illustration')), findsOneWidget);
+      expect(find.byKey(label), findsOneWidget);
+    });
+
+    testWidgets('gerçek fotoğrafta etiket yok', (t) async {
+      await pump(t, const PackageImage(
+          url: 'https://cdn.example/p.jpg', category: BusinessCategory.BAKERY, showLabel: true));
+      expect(find.byKey(const Key('package_photo')), findsOneWidget);
+      expect(find.byKey(label), findsNothing);
+    });
+
+    testWidgets('işletme fotoğrafı temsili diye işaretlediyse etiket görünür', (t) async {
+      await pump(t, const PackageImage(
+          url: 'https://cdn.example/p.jpg',
+          category: BusinessCategory.BAKERY,
+          representative: true,
+          showLabel: true));
+      expect(find.byKey(const Key('package_photo')), findsOneWidget);
+      expect(find.byKey(label), findsOneWidget);
+    });
+
+    testWidgets('showLabel kapalıysa hiçbir durumda etiket yok', (t) async {
+      await pump(t, const PackageImage(url: null, category: BusinessCategory.CAFE));
+      expect(find.byKey(label), findsNothing);
+    });
+  });
 }

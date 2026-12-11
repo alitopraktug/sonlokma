@@ -33,7 +33,14 @@ class PackageCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 16 / 9,
               child: Stack(fit: StackFit.expand, children: [
-                PackageImage(url: p.imageUrl, category: p.category, cacheWidth: 720),
+                PackageImage(
+                  url: p.imageUrl,
+                  category: p.category,
+                  cacheWidth: 720,
+                  representative: p.photoIsRepresentative,
+                  showLabel: true,
+                  labelOffset: const Offset(12, 48),
+                ),
                 Positioned(left: 12, top: 12, child: DiscountBadge(p.discountPercent)),
                 if (p.suspendedAvailable > 0)
                   Positioned(right: 12, top: 12, child: SuspendedTag(p.suspendedAvailable)),
@@ -96,7 +103,14 @@ class PackageCardCompact extends StatelessWidget {
             SizedBox(
               height: 112,
               child: Stack(fit: StackFit.expand, children: [
-                PackageImage(url: p.imageUrl, category: p.category, cacheWidth: 424),
+                PackageImage(
+                  url: p.imageUrl,
+                  category: p.category,
+                  cacheWidth: 424,
+                  representative: p.photoIsRepresentative,
+                  showLabel: true,
+                  compactLabel: true,
+                ),
                 Positioned(left: 8, bottom: 8, child: PickupChip(p, now: now)),
               ]),
             ),

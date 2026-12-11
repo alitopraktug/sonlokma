@@ -73,7 +73,14 @@ class _Body extends StatelessWidget {
         title: Text('Paket detayı', style: TextStyle(color: palette.olive.withValues(alpha: 0))),
         flexibleSpace: FlexibleSpaceBar(
           background: Stack(fit: StackFit.expand, children: [
-            PackageImage(url: p.imageUrl, category: p.business.category),
+            // Etiket gerçekte gösterilen görsele bağlı: illüstrasyona düşüldüyse ya da fotoğraf temsiliyse.
+            PackageImage(
+              url: p.imageUrl,
+              category: p.business.category,
+              representative: p.photoIsRepresentative,
+              showLabel: true,
+              labelOffset: const Offset(16, 36),
+            ),
             Positioned(
               right: 16,
               bottom: 36,
@@ -89,21 +96,6 @@ class _Body extends StatelessWidget {
                 ),
               ),
             ),
-            // Görsel gerçek paket değilse (temsili fotoğraf ya da illüstrasyon) kullanıcı yanıltılmasın.
-            if (p.photoIsRepresentative || p.imageUrl == null)
-              Positioned(
-                left: 16,
-                bottom: 36,
-                child: DecoratedBox(
-                  key: const Key('photo_representative'),
-                  decoration: BoxDecoration(
-                      color: palette.receipt.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(999)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    child: Text('Temsili görsel', style: t.textTheme.labelMedium),
-                  ),
-                ),
-              ),
           ]),
         ),
       ),
