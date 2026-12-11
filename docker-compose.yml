@@ -15,7 +15,10 @@ services:
       start_period: 10s
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      additional_contexts:
+        contract: ./api-contract
     init: true
     depends_on:
       db:

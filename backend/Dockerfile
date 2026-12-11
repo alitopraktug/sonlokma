@@ -14,6 +14,7 @@ RUN PRISMA_SKIP_POSTINSTALL_GENERATE=true npm ci --include=dev --no-audit --no-f
 
 COPY prisma/migrations ./prisma/migrations
 COPY src ./src
+COPY --from=contract /openapi.draft.yaml /api-contract/openapi.draft.yaml
 COPY test ./test
 USER node
 EXPOSE 3000

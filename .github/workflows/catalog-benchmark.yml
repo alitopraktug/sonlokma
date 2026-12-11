@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'load-tests/**'
+      - 'api-contract/**'
+      - 'backend/Dockerfile'
+      - 'backend/src/docs/**'
+      - 'docker-compose.yml'
       - '.github/workflows/catalog-benchmark.yml'
   workflow_dispatch:
 
@@ -88,4 +92,4 @@ jobs:
           compose up --build --wait
           curl -fsS http://127.0.0.1:39027/health | jq -e '.status == "ok"'
           curl -fsS http://127.0.0.1:39027/docs/ | grep -F 'Scalar.createApiReference' >/dev/null
-          curl -fsS http://127.0.0.1:39027/docs/openapi.yaml | grep -F 'openapi:' >/dev/null
+          curl -fsS http://127.0.0.1:39027/docs/openapi.yaml | cmp - api-contract/openapi.draft.yaml

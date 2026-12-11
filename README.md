@@ -4,7 +4,7 @@ SonLokma helps bakeries, cafés, restaurants, and markets sell surplus food in d
 
 ## Run the backend locally
 
-Install Docker with Linux container support and Docker Compose. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password. Keep `BACKEND_PORT=3000` or change it if that port is in use.
+Install Docker with Linux container support and Docker Compose 2.17 or later with BuildKit enabled. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password. Keep `BACKEND_PORT=3000` or change it if that port is in use.
 
 ```sh
 docker compose config --quiet
