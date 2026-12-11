@@ -786,12 +786,15 @@ components:
 
     Impact:
       type: object
-      required: [packagesSaved, kgSaved, moneySaved, co2eKg]
+      required: [packagesSaved, moneySaved]
       properties:
-        packagesSaved: { type: integer, example: 12 }
-        kgSaved: { type: number, example: 9.6 }
-        moneySaved: { type: integer, description: kuruş, example: 184000 }
-        co2eKg: { type: number, example: 24.1 }
+        packagesSaved: { type: integer, description: Teslim alınmış satın alma ve askıdan alım adetleri, example: 12 }
+        moneySaved:
+          type: integer
+          example: 184000
+          description: >-
+            Kuruş. Yalnız teslim alınmış satın almalarda, sipariş anındaki normal birim fiyat
+            kayıtlıysa (normal fiyat × adet − ödenen) toplamı. Güncel paket fiyatı kullanılmaz.
 
     Neighborhood:
       type: object
