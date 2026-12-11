@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,14 +40,49 @@ void main() {
   }
 
   testWidgets('scanned token completes delivery', (tester) async {
-    when(
-      () => repository.verifyToken(token),
-    ).thenAnswer((_) async => {'status': 'PICKED_UP'});
+    when(() => repository.verifyToken(token))
+        .thenAnswer((_) async => {'status': 'PICKED_UP'});
 
     await openScreen(tester, token);
 
     expect(find.text('Teslimat başarılı'), findsOneWidget);
 
+    verify(() => repository.verifyToken(token)).called(1);
+  });
+
+  testWidgets('ignores a second scan tap while a scan is pending', (
+    tester,
+  ) async {
+    final scan = Completer<String?>();
+    var scanCount = 0;
+    when(() => repository.verifyToken(token))
+        .thenAnswer((_) async => {'status': 'PICKED_UP'});
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [businessQrRepositoryProvider.overrideWithValue(repository)],
+        child: MaterialApp(
+          home: Scaffold(
+            body: BusinessQrScreen(
+              scanOverride: (_) {
+                scanCount++;
+                return scan.future;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.text('Kamera ile QR okut');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+    expect(scanCount, 1);
+
+    scan.complete(token);
+    await tester.pumpAndSettle();
     verify(() => repository.verifyToken(token)).called(1);
   });
 
@@ -60,9 +97,8 @@ void main() {
   testWidgets('expired scanned token displays error', (tester) async {
     const error = ApiError(code: ApiErrorCode.qrExpired);
 
-    when(
-      () => repository.verifyToken(token),
-    ).thenAnswer((_) async => throw error);
+    when(() => repository.verifyToken(token))
+        .thenAnswer((_) async => throw error);
 
     await openScreen(tester, token);
 
@@ -71,9 +107,8 @@ void main() {
   });
 
   testWidgets('unexpected response does not confirm delivery', (tester) async {
-    when(
-      () => repository.verifyToken(token),
-    ).thenAnswer((_) async => {'status': 'PAID'});
+    when(() => repository.verifyToken(token))
+        .thenAnswer((_) async => {'status': 'PAID'});
 
     await openScreen(tester, token);
 

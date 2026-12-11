@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -12,17 +10,13 @@ class BusinessQrScannerScreen extends StatefulWidget {
 }
 
 class _BusinessQrScannerScreenState extends State<BusinessQrScannerScreen> {
-  final _controller = MobileScannerController(
-    formats: const [BarcodeFormat.qrCode],
-    detectionSpeed: DetectionSpeed.noDuplicates,
-  );
-
   bool _handled = false;
 
   void _onDetect(BarcodeCapture capture) {
     if (_handled || !mounted) return;
 
     for (final barcode in capture.barcodes) {
+      if (barcode.format != BarcodeFormat.qrCode) continue;
       final token = barcode.rawValue?.trim();
 
       if (token == null || token.isEmpty) continue;
@@ -38,12 +32,6 @@ class _BusinessQrScannerScreenState extends State<BusinessQrScannerScreen> {
   }
 
   @override
-  void dispose() {
-    unawaited(_controller.dispose());
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('QR kodu tara')),
@@ -51,14 +39,14 @@ class _BusinessQrScannerScreenState extends State<BusinessQrScannerScreen> {
         children: [
           Expanded(
             child: MobileScanner(
-              controller: _controller,
               onDetect: _onDetect,
-              errorBuilder: (context, error) => const Center(
+              errorBuilder: (context, error) => Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Kamera kullanılamıyor. Kamera izinlerini '
-                    'kontrol et veya manuel kod girişini kullan.',
+                    error.errorCode == MobileScannerErrorCode.permissionDenied
+                        ? 'Kamera izni kapalı. Ayarlardan izin ver veya manuel kod gir.'
+                        : 'Kamera başlatılamadı. Manuel kod girişini kullan.',
                     textAlign: TextAlign.center,
                   ),
                 ),

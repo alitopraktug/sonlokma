@@ -19,6 +19,7 @@ class BusinessQrScreen extends ConsumerStatefulWidget {
 class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
   final _controller = TextEditingController();
 
+  bool _scanning = false;
   bool _loading = false;
   bool _success = false;
   String? _error;
@@ -30,15 +31,20 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
   }
 
   Future<void> _scan() async {
-    if (_loading || _success) return;
-
-    final token = widget.scanOverride != null
-        ? await widget.scanOverride!(context)
-        : await Navigator.of(context).push<String>(
-            MaterialPageRoute<String>(
-              builder: (_) => const BusinessQrScannerScreen(),
-            ),
-          );
+    if (_scanning || _loading || _success) return;
+    setState(() => _scanning = true);
+    String? token;
+    try {
+      token = widget.scanOverride != null
+          ? await widget.scanOverride!(context)
+          : await Navigator.of(context).push<String>(
+              MaterialPageRoute<String>(
+                builder: (_) => const BusinessQrScannerScreen(),
+              ),
+            );
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
 
     if (!mounted || token == null) return;
 
@@ -46,7 +52,7 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
   }
 
   Future<void> _verify({String? token}) async {
-    if (_loading || _success) return;
+    if (_scanning || _loading || _success) return;
 
     final code = _controller.text.trim().toUpperCase();
 
