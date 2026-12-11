@@ -84,6 +84,8 @@ jobs:
         env:
           BACKEND_PORT: '39027'
           POSTGRES_PASSWORD: compose_startup_check
+          DATABASE_URL: postgresql://sonlokma:compose_startup_check@db:5432/sonlokma
+          JWT_SECRET: disposable_compose_jwt_value_32_chars
         shell: bash
         run: |
           compose() { docker compose --project-name catalog-compose-check "$@"; }

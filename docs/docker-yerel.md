@@ -1,64 +1,40 @@
-# SonLokma yerel geliştirme ortamı
+# SonLokma Docker ve dağıtım
 
-Bu taslak PostgreSQL 16 ve Node.js 22 backend’ini birlikte çalıştırır. Linux container desteği ve Docker Compose gerekir. Komutlar repo kökünde PowerShell ile çalıştırılır.
+## Yerel geliştirme
 
-## Backend kaynakları
+1. Repo kökündeki `.env.example` dosyasını `.env` olarak kopyala. URL güvenli bir PostgreSQL parolası ve birbirinden bağımsız en az 32 karakterli JWT ve OTP sırları üret.
+2. `docker compose config --quiet` ve `docker compose up --build --wait` çalıştır.
+3. `curl --fail http://127.0.0.1:3000/health` ile HTTP 200 durumunu, `/docs` ve `/docs/openapi.yaml` ile Scalar ve kontratı kontrol et.
 
-Image için Siret’in backend klasöründeki kilit dosyası, Prisma şeması ve migration’ları, src ve test dizinleri gerekir. PR #27 birleşene kadar Yusuf’un dalında yalnız Compose yapılandırması doğrulanabilir. Birlikte denemek için aşağıdaki komutlar backend dalını ayrı, geçici bir çalışma dizininde açar. Kaynak dal ve aktif dal yerinde kalır.
+Node.js 22 ve PostgreSQL 16 kullanılır. Prisma istemcisi image build sırasında üretilir. Ayrı migration servisi PostgreSQL hazır olduktan sonra `prisma migrate deploy` komutunu çalıştırır. Backend migration başarıyla bittikten sonra açılır. PostgreSQL verileri `postgres_data` volume'unda tutulur. Normal durdurma için `docker compose down` yeterlidir.
 
-~~~powershell
-$checkout = Join-Path ([IO.Path]::GetTempPath()) ("sonlokma-" + [guid]::NewGuid().ToString("N"))
-git worktree add --detach "$checkout" origin/feature/siret-backend-iskeleti
-Copy-Item docker-compose.yml,.env.example -Destination $checkout
-Copy-Item backend/Dockerfile,backend/.dockerignore -Destination "$checkout/backend"
-Push-Location $checkout
-~~~
+## Staging ve production
 
-## Kurulum
+Onaylı bir Git SHA'sı seç ve staging için ayrı host, Compose proje adı, PostgreSQL volume'u ve sırlar kullan. Host üzerindeki TLS reverse proxy, backend'i yalnızca loopback üzerinden yayınlasın. PostgreSQL portu host'a açılmaz. `DATABASE_URL` staging PostgreSQL'i göstermeli. `JWT_SECRET` ve `QR_SECRET` farklı olmalı. Firebase kullanılıyorsa en az yetkili kimlik ve `FCM_PROJECT_ID` ayarla. Dosya tabanlı kimlik için `docker-compose.firebase.yml` katmanını ekle ve `FCM_CREDENTIALS_FILE` değerini servis kullanıcısının okuyabildiği korumalı dosyaya yönelt.
 
-Kök dizinde .env.example dosyasını .env adıyla kopyalayın. POSTGRES_PASSWORD alanına kişisel, yerel bir değer girin. Örneğin aşağıdaki komut mevcut .env dosyasını korur ve yeni dosya için 32 karakterlik URL-güvenli bir değer üretir.
+```sh
+docker compose --env-file /secure/sonlokma-staging.env -p sonlokma-staging -f docker-compose.yml -f docker-compose.staging.yml config --quiet
+docker compose --env-file /secure/sonlokma-staging.env -p sonlokma-staging -f docker-compose.yml -f docker-compose.staging.yml up --build --wait --wait-timeout 180
+curl --fail https://STAGING_HOST/health
+curl --fail https://STAGING_HOST/docs/openapi.yaml
+```
 
-~~~powershell
-if (!(Test-Path .env)) {
-  (Get-Content .env.example).Replace('POSTGRES_PASSWORD=', 'POSTGRES_PASSWORD=' + [guid]::NewGuid().ToString('N')) | Set-Content .env -Encoding ascii
-}
-docker compose config --quiet
-docker compose up --build --wait
-docker compose ps
-~~~
+Production için aynı servis düzenini ayrı ortam dosyası, host, volume ve sırlarla kullan. Sürümü ve oluşturulan backend image digest'ini kaydet. Migration loglarında başarısızlık varsa backend'i yükseltmeden önce dur. İşletme/admin arayüzü Flutter uygulamasının parçası ve yetkilendirilmiş API erişimi gerektiriyor. Bir web yayını için ayrıca Flutter web çıktısı, TLS ve API kaynak yapılandırması gerekir. QR backend, admin ve ödeme kontratı kendi PR onay ve dağıtım sıralarına bağlıdır. iyzico HTTPS callback ve sandbox kimlik bilgileriyle doğrulanmalıdır. Production modunda geliştirme SMS çıktısı devre dışıdır. Staging'de gerçek OTP girişini açmak için SMS sağlayıcısı entegrasyonu gerekir.
 
-BACKEND_PORT ana makine portudur. Port doluysa .env içinde değiştirin. Container içinde PORT her zaman 3000’dir. DATABASE_URL, Compose tarafından db:5432 ve sonlokma veritabanı için oluşturulur. Parolada harf, rakam veya URL-güvenli işaretler kullanın. .env Git tarafından dışlanır. PostgreSQL parolayı volume ilk kez hazırlanırken kaydeder. Var olan volume için .env değerini değiştirmek veritabanı parolasını güncellemez.
+## Yedekleme ve geri alma
 
-## Başlatma ve kontroller
+Migration öncesi şifreli ve erişimi sınırlı bir konuma PostgreSQL custom-format dump al. Aşağıdaki komutlarda ortamın Compose proje adı ve dosyalarını aynı şekilde kullan. Yedeğin zamanını, Git SHA'sını ve image kimliğini kaydet. Saklama ve log erişimini ortam bazında sınırla.
 
-Build sırasında npm ci kilit dosyasındaki bağımlılıkları kurar ve Prisma Client Linux için üretilir. Prisma CLI geliştirme bağımlılığı olduğu için yerel image’a dahildir. PostgreSQL TCP bağlantısı kabul edince backend, depodaki SQL migration’larını prisma migrate deploy ile uygular. Migration başarısız olursa HTTP sunucusu başlamaz. Her açılışta aynı komut yalnızca bekleyen migration’ları uygular.
+```sh
+umask 077
+docker compose exec -T db pg_dump -U sonlokma -d sonlokma --format=custom > "$BACKUP_FILE"
+pg_restore --list "$BACKUP_FILE"
+```
 
-~~~powershell
-docker compose exec db psql -U sonlokma -d sonlokma -c "SELECT current_database(), version();"
-docker compose exec backend ./node_modules/.bin/prisma migrate status
-Invoke-RestMethod http://127.0.0.1:3000/health
-docker compose logs backend
-~~~
+Yedeği ayrı bir boş PostgreSQL 16 veritabanına prova amaçlı geri yükle. Hedefi doğruladıktan sonra işlem içinde geri yükle.
 
-HTTP için BACKEND_PORT değiştiyse URL’yi güncelleyin. Beklenen yanıt {"status":"ok"}. Bu uç Express sürecini kontrol eder. Veritabanı bağlantısı ve migration durumu yukarıdaki bağımsız sorgularla doğrulanır. Kaynak kodu veya şema değiştiğinde docker compose up --build --wait komutunu yeniden çalıştırın. Normal kullanım sonunda docker compose down servisleri kapatır ve proje volume’unu saklar.
+```sh
+pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbname="$ISOLATED_RESTORE_DATABASE_URL" "$BACKUP_FILE"
+```
 
-## Ayrı veritabanıyla test
-
-Test için aynı çalışma dizininde benzersiz bir proje adı ve boş bir yerel port seçin. Proje adı test verisini günlük geliştirme volume’undan ayırır. Backend testindeki veritabanı senaryosu NODE_ENV=test ve DATABASE_URL gerektirir.
-
-~~~powershell
-$project = 'sonlokma-test-' + [guid]::NewGuid().ToString('N')
-$previousPort = $env:BACKEND_PORT
-$env:BACKEND_PORT = '39027'
-try {
-  docker compose -p $project up --build --wait
-  if ($LASTEXITCODE -ne 0) { throw 'Test ortamı başlamadı.' }
-  docker compose -p $project exec -T backend env NODE_ENV=test npm test
-  if ($LASTEXITCODE -ne 0) { throw 'Backend testleri başarısız.' }
-} finally {
-  docker compose -p $project down --volumes
-  $env:BACKEND_PORT = $previousPort
-}
-~~~
-
-Geçici worktree kullanıldıysa o dizinde açık normal geliştirme servislerini de docker compose down ile kapatın. Yalnız bu deneme için oluşturduğunuz .env, Compose ve Docker dosyalarını worktree’den kaldırdıktan sonra Pop-Location ve git worktree remove "$checkout" ile geçici dizini kaldırabilirsiniz.
+Şema geriye uyumluysa önceki onaylı backend image'ına dön ve health ile Scalar kontrollerini tekrarla. Geriye uyumsuz migration için yazmayı durdur, önceki sağlıklı yedeği ayrı veritabanına geri yükle, veriyi doğrula ve ekip onayıyla trafiği taşı. Yedek sonrası yazılan kayıtların nasıl ele alınacağına geçişten önce karar ver. Staging ve production volume'larında `down --volumes` kullanma.

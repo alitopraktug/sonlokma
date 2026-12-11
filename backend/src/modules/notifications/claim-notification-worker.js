@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { setTimeout } from 'node:timers';
+import { clearTimeout, setTimeout } from 'node:timers';
 
 const maximumAttempts = 5;
 const invalidTokenCodes = [
@@ -60,20 +60,33 @@ export async function deliverNextClaimNotification(db, send) {
 }
 
 export function startClaimNotificationWorker(db, send) {
+  let stopped = false;
+  let timer;
+  let active;
+
+  function schedule() {
+    if (!stopped) active = tick();
+  }
+
   async function tick() {
     try {
       await db.claimNotification.deleteMany({
         where: { attempts: { gte: maximumAttempts }, availableAt: { lte: new Date() } }
       });
-      for (let count = 0; count < 10; count += 1) {
+      for (let count = 0; !stopped && count < 10; count += 1) {
         if (!await deliverNextClaimNotification(db, send)) break;
       }
     } catch {
       console.warn('FCM claim notification queue could not be processed.');
     } finally {
-      setTimeout(tick, 5_000).unref();
+      if (!stopped) timer = setTimeout(schedule, 5_000).unref();
     }
   }
 
-  void tick();
+  schedule();
+  return async () => {
+    stopped = true;
+    clearTimeout(timer);
+    await active;
+  };
 }

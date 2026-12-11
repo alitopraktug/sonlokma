@@ -1,0 +1,31 @@
+services:
+  db:
+    restart: unless-stopped
+    logging: &bounded-logs
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set the staging DATABASE_URL}
+    logging: *bounded-logs
+
+  backend:
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Set the staging DATABASE_URL}
+      QR_SECRET: ${QR_SECRET:?Set an independent staging QR_SECRET}
+      IYZICO_API_KEY: ${IYZICO_API_KEY:-}
+      IYZICO_SECRET_KEY: ${IYZICO_SECRET_KEY:-}
+      IYZICO_CALLBACK_URL: ${IYZICO_CALLBACK_URL:-}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *bounded-logs
+
