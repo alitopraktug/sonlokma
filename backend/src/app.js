@@ -10,6 +10,7 @@ import { createAccessTokenMiddleware } from './modules/auth/access-token.js';
 import { createCatalogRouter } from './modules/catalog/catalog-routes.js';
 import { createOrdersRouter } from './modules/orders/order-routes.js';
 import { createSuspendedMealsRouter } from './modules/suspended-meals/suspended-meals-routes.js';
+import { createUsersRouter } from './modules/users/users-routes.js';
 import { createPushDevicesRouter } from './modules/notifications/push-devices-routes.js';
 
 export const app = express();
@@ -25,6 +26,7 @@ app.use('/api/v1', createQrRouter(db, authenticate));
 app.use('/api/v1', createCatalogRouter(db, authenticate));
 app.use('/api/v1/orders', createOrdersRouter(db, authenticate));
 app.use('/api/v1/users/me', createPushDevicesRouter(db, authenticate));
+app.use('/api/v1/users/me', createUsersRouter(db, authenticate));
 app.use('/api/v1', createSuspendedMealsRouter(db, authenticate,
   createAccessTokenMiddleware(db, undefined, { unverifiedStatus: 403 })));
 
