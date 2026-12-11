@@ -152,4 +152,31 @@ test('admin review over HTTP and PostgreSQL', { skip: !integration }, async t =>
     assert.equal((await db.business.findUniqueOrThrow({ where: { id: failure } })).status, 'PENDING');
     assert.equal(await db.adminBusinessDecision.count({ where: { businessId: failure } }), 1);
   });
+
+  await t.test('a restricted runtime role can insert audit events only', async () => {
+    // The generated identifier contains only lowercase hex and a fixed prefix.
+    const role = 'admin_runtime_' + randomUUID().replaceAll('-', '');
+    const rollback = new Error('rollback test role and event');
+    await assert.rejects(db.$transaction(async tx => {
+      await tx.$executeRawUnsafe('CREATE ROLE ' + role);
+      await tx.$executeRawUnsafe('GRANT USAGE ON SCHEMA public TO ' + role);
+      await tx.$executeRawUnsafe('GRANT INSERT ON TABLE "AdminBusinessDecision" TO ' + role);
+      await tx.$executeRawUnsafe('SET LOCAL ROLE ' + role);
+      const [acl] = await tx.$queryRaw`
+        SELECT has_table_privilege('"AdminBusinessDecision"', 'INSERT') AS "insert",
+               has_table_privilege('"AdminBusinessDecision"', 'SELECT') AS "select",
+               has_table_privilege('"AdminBusinessDecision"', 'UPDATE') AS "update",
+               has_table_privilege('"AdminBusinessDecision"', 'DELETE') AS "delete",
+               has_table_privilege('"AdminBusinessDecision"', 'TRUNCATE') AS "truncate"
+      `;
+      assert.deepEqual(acl, { insert: true, select: false, update: false, delete: false, truncate: false });
+      const inserted = await tx.$executeRaw`
+        INSERT INTO "AdminBusinessDecision" ("actorId", "businessId", "previousStatus", "nextStatus")
+        VALUES (${admin}::uuid, ${second}::uuid, 'PENDING', 'APPROVED')
+      `;
+      assert.equal(inserted, 1);
+      throw rollback;
+    }), error => error === rollback);
+    assert.equal(await db.adminBusinessDecision.count({ where: { businessId: second } }), 0);
+  });
 });
