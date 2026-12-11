@@ -60,7 +60,8 @@ class ApiClient {
 
   Future<T> patch<T>(String path, {Object? data}) => _guard(() => dio.patch<T>(path, data: data));
 
-  Future<T> delete<T>(String path) => _guard(() => dio.delete<T>(path));
+  Future<T> delete<T>(String path, {Object? data}) =>
+      _guard(() => dio.delete<T>(path, data: data));
 
   Future<T> _guard<T>(Future<Response<T>> Function() call) async {
     try {

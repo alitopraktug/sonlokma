@@ -33,6 +33,8 @@ class MockAuth extends Mock implements AuthRepository {}
 class NoPush implements PushService {
   @override
   Future<void> start() async {}
+  @override
+  Future<void> stop() async {}
 }
 
 class FixedLocation implements LocationService {
