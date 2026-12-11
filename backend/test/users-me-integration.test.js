@@ -60,6 +60,13 @@ test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf si
     const tokens = await db.$transaction(tx => issueTokens(tx, { id: userId, role: 'CUSTOMER' }, secret, now));
     const auth = { Authorization: `Bearer ${tokens.accessToken}` };
 
+    // İki eşzamanlı PATCH: kilitlenmeden ikisi de biter, son yazan kazanır.
+    const patch = name => fetch(base, { method: 'PATCH', body: JSON.stringify({ name }),
+      headers: { ...auth, 'Content-Type': 'application/json' } });
+    const results = await Promise.all(Array.from({ length: 6 }, (_, i) => patch('Ad ' + i)));
+    assert.deepEqual(results.map(r => r.status), Array(6).fill(200));
+    assert.match((await db.user.findUnique({ where: { id: userId } })).name, /^Ad \d$/);
+
     const me = await (await fetch(base, { headers: auth })).json();
     assert.equal(me.phoneVerified, true);
     // Paketin güncel normal fiyatı (999,99) değil, sipariş anındaki 150,00 kullanılır.

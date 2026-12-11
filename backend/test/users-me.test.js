@@ -88,6 +88,16 @@ test('DELETE /users/me: kilit alındığında hesap zaten silinmişse hiçbir ş
   assert.ok(!db.calls.some(c => c[0].endsWith('deleteMany') || c[0] === 'user.update'));
 });
 
+test('PATCH /users/me: satırı baştan FOR UPDATE ile kilitler', async t => {
+  const db = fakeDb({ user: { id: 'u1' } });
+  const s = await serve(db);
+  t.after(s.close);
+  const res = await fetch(s.base, { method: 'PATCH', body: JSON.stringify({ name: 'X' }),
+    headers: { Authorization: 'Bearer ok', 'Content-Type': 'application/json' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(db.calls.find(c => c[0] === 'lock'), ['lock', 'update']);
+});
+
 test('PATCH /users/me: silinmekte olan hesapta güncelleme yapılmaz', async t => {
   const db = fakeDb({ user: { id: 'u1' }, active: false });
   const s = await serve(db);
