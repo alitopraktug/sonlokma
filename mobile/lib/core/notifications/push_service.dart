@@ -11,6 +11,7 @@ import '../auth/auth_repository.dart';
 import '../router/app_router.dart';
 import '../ui/messenger.dart';
 import 'push_events.dart';
+import 'push_registration.dart';
 
 /// Kontrat §7 push formatı: `{ data: { type, orderId } }` → hedef rota. Saf fonksiyon → test edilir.
 String? routeForPush(Map<String, dynamic> data) {
@@ -33,45 +34,53 @@ String _foregroundText(String? type) => switch (type) {
     };
 
 abstract class PushService {
-  /// Giriş yapıldıktan sonra çağrılır (device-token endpoint'i auth ister).
+  /// Her girişte çağrılır (device-token endpoint'i auth ister).
   Future<void> start();
+
+  /// Her çıkışta çağrılır.
+  Future<void> stop();
+}
+
+class _FirebaseTokens implements PushTokenSource {
+  @override
+  Future<String?> getToken() => FirebaseMessaging.instance.getToken();
+  @override
+  Future<void> deleteToken() => FirebaseMessaging.instance.deleteToken();
+  @override
+  Stream<String> get onTokenRefresh => FirebaseMessaging.instance.onTokenRefresh;
 }
 
 class FirebasePushService implements PushService {
   FirebasePushService(this._ref);
   final Ref _ref;
-  bool _started = false;
+  Future<bool>? _ready;
+  PushRegistration? _registration;
   final _subs = <StreamSubscription<dynamic>>[];
 
   GoRouter get _router => _ref.read(appRouterProvider);
 
   @override
   Future<void> start() async {
-    if (_started) return;
-    _started = true;
+    if (!await (_ready ??= _setUp())) return;
+    await _registration!.signedIn();
+  }
+
+  @override
+  Future<void> stop() async => _registration?.signedOut();
+
+  /// Tek seferlik: Firebase, izin ve bildirim dinleyicileri. Oturumdan bağımsız.
+  Future<bool> _setUp() async {
     try {
       if (Firebase.apps.isEmpty) await Firebase.initializeApp();
     } catch (e) {
       // google-services.json yoksa (ör. ilk kurulum, CI) uygulama bildirimsiz çalışmaya devam eder.
       debugPrint('Firebase başlatılamadı, push kapalı: $e');
-      return;
+      return false;
     }
 
     final fm = FirebaseMessaging.instance;
     await fm.requestPermission(); // Android 13+ ve iOS için
-
-    final repo = _ref.read(authRepositoryProvider);
-    Future<void> register(String? token) async {
-      if (token == null) return;
-      try {
-        await repo.registerDeviceToken(token);
-      } catch (e) {
-        debugPrint('FCM token kaydedilemedi: $e'); // bir sonraki açılışta tekrar denenir
-      }
-    }
-
-    await register(await fm.getToken());
-    _subs.add(fm.onTokenRefresh.listen(register));
+    _registration = PushRegistration(_ref.read(authRepositoryProvider), _FirebaseTokens());
 
     // Uygulama kapalıyken bildirime tıklanıp açıldıysa
     final initial = await fm.getInitialMessage();
@@ -89,6 +98,7 @@ class FirebasePushService implements PushService {
         action: route == null ? null : SnackBarAction(label: 'Göster', onPressed: () => _router.push(route)),
       ));
     }));
+    return true;
   }
 
   void _open(Map<String, dynamic> data) {
@@ -110,9 +120,19 @@ final pushServiceProvider = Provider<PushService>((ref) {
   return s;
 });
 
-/// Kullanıcı giriş yapınca push'u başlatır. main.dart'ta watch edilir.
+/// Push kaydını oturuma bağlar: hesap değişince önce eski oturum kapatılır, sonra yenisi
+/// kaydedilir. Geçişler sırayla çalışır, iç içe geçmez. main.dart'ta watch edilir.
 final pushBootstrapProvider = Provider<void>((ref) {
-  ref.listen(authControllerProvider, (_, next) {
-    if (next.valueOrNull != null) ref.read(pushServiceProvider).start();
+  var queue = Future<void>.value();
+  ref.listen<AsyncValue<AppUser?>>(authControllerProvider, (prev, next) {
+    if (next.isLoading) return;
+    final before = prev?.valueOrNull?.id;
+    final after = next.valueOrNull?.id;
+    if (before == after) return;
+    final push = ref.read(pushServiceProvider);
+    queue = queue.then((_) async {
+      if (before != null) await push.stop();
+      if (after != null) await push.start();
+    }).catchError((Object e) => debugPrint('Push oturum geçişi başarısız: $e'));
   }, fireImmediately: true);
 });
