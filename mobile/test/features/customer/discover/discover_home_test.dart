@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,6 +123,59 @@ void main() {
       expect(find.text('Kapanışa 20 dk'), findsOneWidget);
       expect(find.text('Paket acil'), findsOneWidget);
       expect(find.text('Paket normal'), findsOneWidget);
+    });
+  });
+
+  group('her durumda mahalle ve filtre erişimi, canlı saat', () {
+    Future<ProviderContainer> pumpWith(WidgetTester t, Future<CursorPage<NearbyPackage>> Function() answer,
+        {DateTime Function()? clock}) async {
+      final repo = MockDiscover();
+      when(() => repo.nearby(any())).thenAnswer((_) => answer());
+      final c = ProviderContainer(overrides: [
+        discoverRepositoryProvider.overrideWithValue(repo),
+        locationServiceProvider.overrideWithValue(FixedLocation()),
+      ]);
+      addTearDown(c.dispose);
+      await t.pumpWidget(UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(home: Scaffold(body: PackageListView(clock: clock ?? () => at(19, 30)))),
+      ));
+      return c;
+    }
+
+    testWidgets('boş sonuçta mahalle seçimi ve filtre düğmesi görünür', (t) async {
+      await pumpWith(t, () async => const CursorPage<NearbyPackage>(items: [], nextCursor: null));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Yakınında şu an paket yok'), findsOneWidget);
+      expect(find.byKey(const Key('home_neighborhood')), findsOneWidget);
+      expect(find.byKey(const Key('empty_filters')), findsOneWidget);
+    });
+
+    testWidgets('ağ hatasında mahalle seçimi ve tekrar dene görünür', (t) async {
+      await pumpWith(t, () async => throw Exception('ağ yok'));
+      await t.pumpAndSettle();
+      expect(find.text('Paketler yüklenemedi.'), findsOneWidget);
+      expect(find.byKey(const Key('home_neighborhood')), findsOneWidget);
+      expect(find.text('Tekrar dene'), findsOneWidget);
+    });
+
+    testWidgets('yüklenirken de mahalle seçimi görünür', (t) async {
+      final never = Completer<CursorPage<NearbyPackage>>();
+      await pumpWith(t, () => never.future);
+      await t.pump();
+      expect(find.byKey(const Key('home_neighborhood')), findsOneWidget);
+    });
+
+    testWidgets('kalan dakika ekran açıkken her dakika güncellenir', (t) async {
+      var now = at(19, 30);
+      await pumpWith(t, () async => CursorPage(items: [pkg('a', start: 19, end: 20)], nextCursor: null),
+          clock: () => now);
+      await t.pumpAndSettle();
+      expect(find.text('Kapanışa 30 dk'), findsWidgets);
+      now = at(19, 31);
+      await t.pump(const Duration(minutes: 1));
+      expect(find.text('Kapanışa 29 dk'), findsWidgets);
+      expect(find.text('Kapanışa 30 dk'), findsNothing);
     });
   });
 }
