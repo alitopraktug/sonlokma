@@ -5,9 +5,12 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../presentation/widgets/business_section.dart';
 import '../data/business_qr_repository.dart';
+import 'business_qr_scanner_screen.dart';
 
 class BusinessQrScreen extends ConsumerStatefulWidget {
-  const BusinessQrScreen({super.key});
+  const BusinessQrScreen({super.key, this.scanOverride});
+
+  final Future<String?> Function(BuildContext)? scanOverride;
 
   @override
   ConsumerState<BusinessQrScreen> createState() => _BusinessQrScreenState();
@@ -26,12 +29,28 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
     super.dispose();
   }
 
-  Future<void> _verify() async {
+  Future<void> _scan() async {
+    if (_loading || _success) return;
+
+    final token = widget.scanOverride != null
+        ? await widget.scanOverride!(context)
+        : await Navigator.of(context).push<String>(
+            MaterialPageRoute<String>(
+              builder: (_) => const BusinessQrScannerScreen(),
+            ),
+          );
+
+    if (!mounted || token == null) return;
+
+    await _verify(token: token);
+  }
+
+  Future<void> _verify({String? token}) async {
     if (_loading || _success) return;
 
     final code = _controller.text.trim().toUpperCase();
 
-    if (!RegExp(r'^[A-Z0-9]{6}$').hasMatch(code)) {
+    if (token == null && !RegExp(r'^[A-Z0-9]{6}$').hasMatch(code)) {
       setState(() => _error = '6 karakterli geçerli bir kod gir.');
       return;
     }
@@ -45,9 +64,10 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
     });
 
     try {
-      final result = await ref
-          .read(businessQrRepositoryProvider)
-          .verifyShortCode(code);
+      final repository = ref.read(businessQrRepositoryProvider);
+      final result = token == null
+          ? await repository.verifyShortCode(code)
+          : await repository.verifyToken(token);
 
       if (!mounted) return;
 
@@ -107,6 +127,16 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
             message: 'Müşterinin gösterdiği 6 karakterli kodu gir.',
           ),
           const SizedBox(height: AppSizes.space2),
+          if (!_loading) ...[
+            BusinessAction(
+              label: 'Kamera ile QR okut',
+              secondary: true,
+              onPressed: () async {
+                await _scan();
+              },
+            ),
+            const SizedBox(height: AppSizes.space2),
+          ],
           TextField(
             key: const Key('business_qr_short_code'),
             controller: _controller,
