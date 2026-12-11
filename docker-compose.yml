@@ -26,7 +26,11 @@ services:
     restart: "no"
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: runtime
+      additional_contexts:
+        contract: ./api-contract
     init: true
     depends_on:
       migrate:
