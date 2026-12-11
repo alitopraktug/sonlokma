@@ -90,7 +90,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     onExpired: _ctrl.markExpired,
                   ),
                   const SizedBox(height: 24),
-                  CheckoutSummary(packageId: widget.packageId, total: order.totalPrice),
+                  CheckoutSummary(
+                      packageId: widget.packageId, quantity: order.quantity, total: order.totalPrice),
                   const SizedBox(height: 12),
                   const PaymentTrustNote(),
                 ]),

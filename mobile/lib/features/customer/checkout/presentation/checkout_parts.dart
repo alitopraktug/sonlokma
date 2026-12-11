@@ -9,8 +9,11 @@ import '../../package_detail/presentation/detail_parts.dart';
 
 /// Ödeme ekranındaki fiş: paket, teslim, fiyat dökümü ve toplam.
 class CheckoutSummary extends ConsumerWidget {
-  const CheckoutSummary({super.key, required this.packageId, required this.total});
+  const CheckoutSummary({super.key, required this.packageId, required this.quantity, required this.total});
   final String packageId;
+
+  /// Siparişin kayıtlı adedi ve tutarı; paketin güncel fiyatından türetilmez.
+  final int quantity;
   final int total;
 
   @override
@@ -18,8 +21,10 @@ class CheckoutSummary extends ConsumerWidget {
     final p = ref.watch(packageDetailProvider(packageId)).valueOrNull;
     final t = Theme.of(context);
     final palette = AppPalette.of(t.brightness);
-    final quantity = p == null || p.price <= 0 ? 1 : (total / p.price).round().clamp(1, 99);
-    final normal = p == null ? null : p.originalPrice * quantity;
+    // İndirim yalnız sipariş, paketin şu anki fiyatıyla verilmişse gösterilir; fiyat sonradan
+    // değiştiyse normal fiyat bilinmez ve yanlış indirim göstermek yerine yalnız toplam yazılır.
+    final priceUnchanged = p != null && p.price * quantity == total;
+    final normal = priceUnchanged ? p.originalPrice * quantity : null;
     return ReceiptSection(
       title: 'Sipariş özeti',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -48,6 +53,7 @@ class CheckoutSummary extends ConsumerWidget {
           _Line('SonLokma indirimi', '−${Fmt.kurus(normal - total)}', color: palette.brick),
           const Divider(height: 20),
         ],
+        if (normal == null && quantity > 1) _Line('Adet', '$quantity'),
         _Line('Toplam', Fmt.kurus(total), bold: true),
       ]),
     );

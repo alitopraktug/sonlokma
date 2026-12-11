@@ -21,10 +21,10 @@ PackageDetail detail() => PackageDetail(
       contentHints: const [], allergens: const [], suspendable: false, suspendedAvailable: 0,
     );
 
-Future<void> pump(WidgetTester t, MockDetail repo, int total) async {
+Future<void> pump(WidgetTester t, MockDetail repo, int total, {int quantity = 1}) async {
   await t.pumpWidget(ProviderScope(
     overrides: [packageDetailRepositoryProvider.overrideWithValue(repo)],
-    child: MaterialApp(home: Scaffold(body: CheckoutSummary(packageId: 'p', total: total))),
+    child: MaterialApp(home: Scaffold(body: CheckoutSummary(packageId: 'p', quantity: quantity, total: total))),
   ));
   await t.pumpAndSettle();
 }
@@ -46,7 +46,7 @@ void main() {
   testWidgets('birden çok adette normal fiyat adet ile çarpılır', (t) async {
     final repo = MockDetail();
     when(() => repo.getById('p')).thenAnswer((_) async => detail());
-    await pump(t, repo, 8990 * 3);
+    await pump(t, repo, 8990 * 3, quantity: 3);
     expect(find.text('Normal fiyat (3 adet)'), findsOneWidget);
     expect(find.textContaining('750,00'), findsOneWidget);
   });
@@ -58,5 +58,15 @@ void main() {
     expect(find.text('Sürpriz paket'), findsOneWidget);
     expect(find.text('Normal fiyat'), findsNothing);
     expect(find.text('Toplam'), findsOneWidget);
+  });
+
+  testWidgets('paketin fiyatı siparişten sonra değiştiyse indirim gösterilmez, kayıtlı adet görünür', (t) async {
+    final repo = MockDetail();
+    when(() => repo.getById('p')).thenAnswer((_) async => detail()); // güncel fiyat 89,90
+    await pump(t, repo, 7990 * 2, quantity: 2); // sipariş 79,90'dan verilmişti
+    expect(find.textContaining('Normal fiyat'), findsNothing);
+    expect(find.text('SonLokma indirimi'), findsNothing);
+    expect(find.text('Adet'), findsOneWidget);
+    expect(find.textContaining('159,80'), findsOneWidget);
   });
 }
