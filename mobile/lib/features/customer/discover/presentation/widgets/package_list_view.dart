@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import '../../../../../core/router/app_router.dart';
 import '../../../../../core/ui/skeleton.dart';
 import '../providers/nearby_provider.dart';
 import 'discover_home_sections.dart';
+import 'filter_sheet.dart';
 import 'package_card.dart';
 
 class PackageListView extends ConsumerStatefulWidget {
@@ -22,9 +25,15 @@ class PackageListView extends ConsumerStatefulWidget {
 class _PackageListViewState extends ConsumerState<PackageListView> {
   final _scroll = ScrollController();
 
+  /// "N dk kaldı" ve "kapanmak üzere" ekran açıkken de güncel kalsın.
+  Timer? _tick;
+
   @override
   void initState() {
     super.initState();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
     _scroll.addListener(() {
       // Sona 600 px kala bir sonraki sayfayı iste; kullanıcı spinner görmeden veri gelsin.
       if (_scroll.position.extentAfter < 600) ref.read(nearbyProvider.notifier).loadMore();
@@ -33,6 +42,7 @@ class _PackageListViewState extends ConsumerState<PackageListView> {
 
   @override
   void dispose() {
+    _tick?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -41,27 +51,38 @@ class _PackageListViewState extends ConsumerState<PackageListView> {
   Widget build(BuildContext context) {
     final async = ref.watch(nearbyProvider);
     final data = async.valueOrNull;
+    final now = widget.clock();
+
+    // Yükleme, hata ve boş sonuçta da mahalle seçimi (selamlamadaki mahalle düğmesi) ve
+    // filtreler erişilebilir kalır; kullanıcı başka mahalleye geçerek sonucu değiştirebilir.
+    Widget withHeader(Widget body) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [DiscoverGreeting(now: now), Expanded(child: body)],
+        );
 
     if (data == null) {
-      return async.hasError
+      return withHeader(async.hasError
           ? _Message(
               icon: Icons.cloud_off,
               text: (async.error is ApiError)
                   ? (async.error! as ApiError).userMessage
                   : 'Paketler yüklenemedi.',
+              actionLabel: 'Tekrar dene',
               action: () => ref.invalidate(nearbyProvider),
             )
-          : const SkeletonList();
+          : const SkeletonList());
     }
 
     if (data.items.isEmpty) {
-      return const _Message(
+      return withHeader(_Message(
         icon: Icons.search_off,
-        text: 'Yakınında şu an paket yok.\nMesafeyi artırmayı ya da filtreleri temizlemeyi dene.',
-      );
+        text: 'Yakınında şu an paket yok.\nMahalleyi değiştirmeyi, mesafeyi artırmayı ya da filtreleri temizlemeyi dene.',
+        actionLabel: 'Filtreler',
+        actionKey: const Key('empty_filters'),
+        action: () => FilterSheet.show(context),
+      ));
     }
 
-    final now = widget.clock();
     final urgent = closingSoon(data.items, now);
     final urgentIds = {for (final p in urgent) p.id};
     final rest = data.items.where((p) => !urgentIds.contains(p.id)).toList();
@@ -146,10 +167,12 @@ class _PackageListViewState extends ConsumerState<PackageListView> {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text, this.action});
+  const _Message({required this.icon, required this.text, this.action, this.actionLabel = '', this.actionKey});
   final IconData icon;
   final String text;
   final VoidCallback? action;
+  final String actionLabel;
+  final Key? actionKey;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -161,7 +184,7 @@ class _Message extends StatelessWidget {
             Text(text, textAlign: TextAlign.center),
             if (action != null) ...[
               const SizedBox(height: 12),
-              OutlinedButton(onPressed: action, child: const Text('Tekrar dene')),
+              OutlinedButton(key: actionKey, onPressed: action, child: Text(actionLabel)),
             ],
           ]),
         ),
