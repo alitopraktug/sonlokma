@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../checkout/presentation/checkout_controller.dart' show idempotencyKeyGeneratorProvider;
 import '../../package_detail/domain/package_detail.dart';
@@ -114,12 +115,19 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
     final canDonate = p.suspendable && p.canBuy(DateTime.now());
     final canClaim = p.suspendedAvailable > 0;
     if (!canDonate && !canClaim) return const SizedBox.shrink();
+    // Zeytin askı panelinin içinde durur: kraft dolu ve krem çerçeveli düğmeler.
+    final palette = AppPalette.of(Theme.of(context).brightness);
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 14),
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         if (canDonate)
-          OutlinedButton.icon(
+          FilledButton.icon(
             key: const Key('donate_button'),
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.kraft,
+              foregroundColor: palette.olive,
+              minimumSize: const Size(0, 44),
+            ),
             onPressed: _busy ? null : _donate,
             icon: const Icon(Icons.favorite_border),
             label: Text(_pendingDonateQty == null
@@ -129,6 +137,11 @@ class _SuspendedActionsState extends ConsumerState<SuspendedActions> {
         if (canClaim)
           OutlinedButton.icon(
             key: const Key('claim_button'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.cream,
+              side: BorderSide(color: palette.cream.withValues(alpha: 0.7)),
+              minimumSize: const Size(0, 44),
+            ),
             onPressed: _busy ? null : _claim,
             icon: const Icon(Icons.volunteer_activism_outlined),
             label: const Text('Askıdan al (ücretsiz)'),
