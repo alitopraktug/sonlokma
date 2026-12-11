@@ -84,21 +84,35 @@ class AuthRepository {
 
   /// Son kaydedilen FCM token'ı; çıkışta bu cihazın kaydını silmek için tutulur.
   String? _deviceToken;
+  Future<void>? _registering;
 
-  Future<void> registerDeviceToken(String fcmToken) async {
+  Future<void> registerDeviceToken(String fcmToken) {
+    final registration = _register(fcmToken);
+    late final Future<void> done;
+    done = registration.then<void>((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_registering, done)) _registering = null;
+    });
+    _registering = done;
+    return registration;
+  }
+
+  Future<void> _register(String fcmToken) async {
     await _api.post<dynamic>('/users/me/device-token', data: {'token': fcmToken});
     _deviceToken = fcmToken;
   }
 
-  /// Çıkışta önce cihaz kaydı silinir (erişim token'ı hâlâ geçerliyken), sonra oturum temizlenir.
-  /// Kayıt silinemezse (ağ yok vb.) çıkış yine de tamamlanır.
+  /// Çıkışta önce sürmekte olan kayıt beklenir, sonra cihaz kaydı silinir
+  /// (erişim token'ı hâlâ geçerliyken), en son oturum temizlenir.
+  /// Kayıt silinemezse (ağ yok vb.) çıkış yine de tamamlanır; FCM token'ı
+  /// PushRegistration.signedOut ile geçersiz kılınır.
   Future<void> logout() async {
+    await _registering;
     final token = _deviceToken;
+    _deviceToken = null;
     if (token != null) {
       try {
         await _api.delete<dynamic>('/users/me/device-token', data: {'token': token});
-        _deviceToken = null;
-      } catch (_) {/* sunucu geçersiz token'ı zamanla temizler */}
+      } catch (_) {/* FCM token'ı çıkışta silindiği için eski kayda bildirim ulaşmaz */}
     }
     await _storage.clear();
   }
