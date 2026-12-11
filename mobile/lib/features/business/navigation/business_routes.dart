@@ -4,6 +4,7 @@ import '../package_form/presentation/package_form_screen.dart';
 import '../presentation/business_dashboard_screen.dart';
 import '../presentation/business_shell.dart';
 import '../presentation/business_suspended_screen.dart';
+import '../qr/presentation/business_qr_screen.dart';
 import 'business_destination.dart';
 
 /// Core router'ın mevcut auth redirect'i bu rotaların tamamını korur.
@@ -17,12 +18,13 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
             path: destination.path,
             builder: (_, __) => switch (destination) {
               BusinessDestination.packages => const BusinessDashboardScreen(),
-              BusinessDestination.orders =>
-                const BusinessPendingScreen(title: 'Canlı siparişler'),
-              BusinessDestination.qr =>
-                const BusinessPendingScreen(title: 'QR okut'),
-              BusinessDestination.summary =>
-                const BusinessPendingScreen(title: 'Gün sonu özeti'),
+              BusinessDestination.orders => const BusinessPendingScreen(
+                title: 'Canlı siparişler',
+              ),
+              BusinessDestination.qr => const BusinessQrScreen(),
+              BusinessDestination.summary => const BusinessPendingScreen(
+                title: 'Gün sonu özeti',
+              ),
             },
             routes: destination == BusinessDestination.packages
                 ? [
