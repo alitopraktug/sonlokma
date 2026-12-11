@@ -29,6 +29,7 @@ ENV NODE_ENV=production
 COPY package.json ./
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY src ./src
+COPY --from=contract /openapi.draft.yaml /api-contract/openapi.draft.yaml
 USER node
 EXPOSE 3000
 CMD ["node", "src/server.js"]
