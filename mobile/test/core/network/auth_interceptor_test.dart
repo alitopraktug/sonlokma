@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -136,6 +137,41 @@ void main() {
       await expectLater(api.get<dynamic>('/me'), throwsA(anything));
       expect(storage.access, isNull);
       expect(storage.refresh, isNull);
+    });
+
+    test('access ve refresh okuması arasında B girerse B\'nin refresh token\'ı kullanılmaz', () async {
+      // Okumalar arasına gecikme: B'nin girişi tam bu aralığa denk gelsin.
+      storage.delay = () => Future<void>.delayed(const Duration(milliseconds: 5));
+      backend.before401 = () async {
+        // 401 dönmeden hemen önce B giriş yapmaya başlar (beklenmez).
+        unawaited(storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh')));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(backend.seen.where((r) => r.contains('B-')), isEmpty);
+      expect(backend.refreshCalls, 0);
+      expect(storage.access, 'B-access');
+      expect(storage.refresh, 'B-refresh');
+      expect(expiredCount, 0);
+    });
+
+    test('yenileme yanıtı ile yazma arasında B girerse A\'nın yeni token\'ları yazılmaz', () async {
+      storage.delay = () => Future<void>.delayed(const Duration(milliseconds: 5));
+      backend.beforeRefresh = () async {
+        unawaited(storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh')));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, 'B-access');
+      expect(storage.refresh, 'B-refresh');
+      expect(backend.seen.where((r) => r == '/me Bearer fresh'), isEmpty);
+    });
+
+    test('A\'nın yenilemesi başarısız olurken B girdiyse B oturumu silinmez', () async {
+      backend.refreshFails = true;
+      backend.beforeRefresh = () =>
+          storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh'));
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, 'B-access');
+      expect(expiredCount, 0);
     });
   });
 }
