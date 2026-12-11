@@ -1,31 +1,44 @@
 # SonLokma
 
-Mahallenin gün sonu tezgâhı: indirimli sürpriz paketler, askıda yemek ve hayırsever bağışı.
+SonLokma helps bakeries, cafés, restaurants, and markets sell surplus food in discounted surprise packages. Customers browse nearby packages, reserve and pay for them, and collect them in store using a QR code. They can also donate a meal that someone else can claim for free.
 
-SonLokma; fırın, kafe, restoran ve marketlerin ellerinde kalan, tüketime uygun ürünleri indirimli
-sürpriz paketler hâlinde sunduğu konum tabanlı bir uygulamadır. Kullanıcılar yakınlarındaki ya da
-seçtikleri mahalledeki paketleri keşfeder, paketi ayırtıp öder ve işletmeden QR kodla teslim alır.
-Uygulama askıda yemek geleneğini de dijitale taşır: biri paketin parasını öder, paket askıya bırakılır
-ve telefonu doğrulanmış biri günde bir paketi ücretsiz alır. Amaç gıda israfını azaltmak ve herkesin
-iyi yemeğe ulaşmasını sağlamak.
+## Run the backend locally
 
-| Klasör | Sahibi | Teknoloji |
-|---|---|---|
-| `api-contract/` | Herkes (değişiklik = `[CONTRACT]` PR + 3 onay) | OpenAPI 3 |
-| `mobile/lib/core`, `mobile/lib/features/customer`, `docs/design`, `web/` | Toprak | Flutter, Riverpod 2, go_router, dio, freezed |
-| `mobile/lib/features/business` | Yusuf | Flutter |
-| `backend/` (payments/qr hariç), `load-tests/` | Siret | Node.js, Express, PostgreSQL, Prisma, k6 |
-| `backend/src/modules/payments`, `backend/src/modules/qr`, `admin/`, `.github/workflows/`, Docker | Yusuf | iyzico sandbox, GitHub Actions, Docker Compose |
+Install Docker with Linux container support and Docker Compose 2.17 or later with BuildKit enabled. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password and generate independent `JWT_SECRET` and `OTP_SECRET` values of at least 32 characters. Keep `BACKEND_PORT=3000` or change it if that port is in use.
 
-Giriş telefon numarası + SMS kodu ile yapılır (JWT access + refresh rotation). Bildirimler FCM ile gönderilir.
+```sh
+docker compose config --quiet
+docker compose up --build --wait
+docker compose ps
+```
 
-## Çalışma kuralları
-Ayrıntılar `CONTRIBUTING.md` dosyasında.
-- `main` korumalı; her iş `feature/<kisi>-<kisa-ad>` dalında, PR + en az 1 onay + yeşil CI.
-- Commit: Conventional Commits (`feat(orders): add reservation ttl`).
-- Gizli anahtarlar repoya girmez; `.env.example` ve `--dart-define` kullanılır.
+Compose starts PostgreSQL 16 and the Node.js 22 backend. The separate migration service applies Prisma migrations before the backend starts. With the default port, open these local endpoints:
 
-## Yol haritası
-- Hafta 1 (25 Kas – 2 Ara): tasarım, API kontratı, backend iskeleti + OTP, mobilde telefonla giriş
-- Hafta 2 (3 – 9 Ara): Keşfet → satın alma → QR teslim; askıda yemek + bağış
-- Hafta 3 (10 – 16 Ara): landing page, Docker, deployment, mağazalar, v1.0.0
+- [Health check](http://127.0.0.1:3000/health) returns `{"status":"ok"}`.
+- [Interactive API reference](http://127.0.0.1:3000/docs) is served by Scalar.
+- [OpenAPI YAML](http://127.0.0.1:3000/docs/openapi.yaml) contains the API schema served by the running backend. The repository source is [the OpenAPI draft](api-contract/openapi.draft.yaml).
+
+The default Compose configuration supports the local health and documentation checks. Local OTP and authenticated catalog calls use the configured secrets in development mode. The [catalog benchmark guide](load-tests/README.md) shows how to run those endpoints with a dedicated database. Stop the Compose stack with `docker compose down` to keep the local PostgreSQL volume for the next run.
+
+## Architecture
+
+| Directory | Responsibility | Owner |
+| --- | --- | --- |
+| `mobile/lib/core`, `mobile/lib/features/customer`, `docs/design`, `web` | Flutter customer experience, shared client code, and product design | Toprak |
+| `mobile/lib/features/business` | Flutter business experience | Yusuf |
+| `backend`, `load-tests` | Express API, Prisma and PostgreSQL, and k6 benchmarks | Siret, with separate payment and QR ownership |
+| `backend/src/modules/payments`, `backend/src/modules/qr`, `admin`, `.github/workflows` | Payments, QR pickup, admin, CI, Docker, and deployment | Yusuf |
+| `api-contract` | Shared OpenAPI contract | Team |
+
+Authentication uses phone OTP with JWT access tokens and refresh-token rotation. The backend uses Firebase Cloud Messaging for push notifications when configured.
+
+## Validation and contributions
+
+- [Catalog benchmark and baseline](load-tests/README.md) covers neighborhood search and nearby package listing.
+- [Contribution guide](CONTRIBUTING.md) covers branch names, reviews, and API contract changes. Open a PR against `main` with passing checks and team review. Keep credentials in local environment configuration.
+
+## Roadmap
+
+- Week 1 (25 Nov–2 Dec): design, API contract, backend foundation, and phone sign-in.
+- Week 2 (3–9 Dec): discovery, purchase, QR pickup, and suspended meal donations and claims.
+- Week 3 (10–16 Dec): landing page, Docker, deployment, app stores, and v1.0.0.
