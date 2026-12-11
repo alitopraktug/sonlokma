@@ -21,10 +21,8 @@ class CheckoutSummary extends ConsumerWidget {
     final p = ref.watch(packageDetailProvider(packageId)).valueOrNull;
     final t = Theme.of(context);
     final palette = AppPalette.of(t.brightness);
-    // İndirim yalnız sipariş, paketin şu anki fiyatıyla verilmişse gösterilir; fiyat sonradan
-    // değiştiyse normal fiyat bilinmez ve yanlış indirim göstermek yerine yalnız toplam yazılır.
-    final priceUnchanged = p != null && p.price * quantity == total;
-    final normal = priceUnchanged ? p.originalPrice * quantity : null;
+    // Sipariş anındaki normal fiyat kayıtlı değil; güncel fiyattan indirim türetmek yanıltabilir.
+    // Bu yüzden döküm yok: yalnız siparişin kendi adedi ve tutarı.
     return ReceiptSection(
       title: 'Sipariş özeti',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -48,12 +46,7 @@ class CheckoutSummary extends ConsumerWidget {
           ),
         ]),
         const SizedBox(height: 14),
-        if (normal != null && normal > total) ...[
-          _Line('Normal fiyat${quantity > 1 ? ' ($quantity adet)' : ''}', Fmt.kurus(normal)),
-          _Line('SonLokma indirimi', '−${Fmt.kurus(normal - total)}', color: palette.brick),
-          const Divider(height: 20),
-        ],
-        if (normal == null && quantity > 1) _Line('Adet', '$quantity'),
+        if (quantity > 1) _Line('Adet', '$quantity'),
         _Line('Toplam', Fmt.kurus(total), bold: true),
       ]),
     );
@@ -64,7 +57,6 @@ class _Line extends StatelessWidget {
   const _Line(this.label, this.value, {this.bold = false, this.color});
   final String label;
   final String value;
-  final bool bold;
   final Color? color;
 
   @override
@@ -73,7 +65,7 @@ class _Line extends StatelessWidget {
       fontFamily: AppFonts.mono,
       fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
       fontSize: bold ? 16 : 14,
-      color: color ?? AppPalette.of(Theme.of(context).brightness).olive,
+      color: AppPalette.of(Theme.of(context).brightness).olive,
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
