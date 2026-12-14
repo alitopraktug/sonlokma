@@ -81,6 +81,15 @@ jobs:
           test "$(sql -c "SELECT count(*) FROM \"User\" WHERE name='upgrade-probe'")" = 1
           test "$(sql -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname='AdminBusinessDecision'")" = t
           test "$(sql -c "SELECT is_nullable FROM information_schema.columns WHERE table_name='Order' AND column_name='originalUnitPrice'")" = YES
+      - name: Check port isolation and graceful backend restart
+        run: |
+          db_id="$(docker compose ps -q db)"
+          test -z "$(docker port "$db_id")"
+          backend_id="$(docker compose ps -q backend)"
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml stop backend
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$backend_id")" = 0
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml start backend
+          timeout 90 bash -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" "$1")" = healthy ]; do sleep 2; done' _ "$backend_id"
       - name: Verify volume after PostgreSQL restart
         run: |
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
