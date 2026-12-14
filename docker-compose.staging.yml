@@ -12,10 +12,35 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set the staging DATABASE_URL}
     logging: *bounded-logs
 
+  provision:
+    image: postgres:16-alpine
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:?Set an independent hex runtime password}
+    volumes:
+      - ./deploy/runtime.sql:/runtime.sql:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        test "$${#RUNTIME_DB_PASSWORD}" -ge 32
+        test "$$RUNTIME_DB_PASSWORD" != "$$PGPASSWORD"
+        case "$$RUNTIME_DB_PASSWORD" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        exec psql -X -h db -U sonlokma -d sonlokma -f /runtime.sql
+    restart: "no"
+    logging: *bounded-logs
+
   backend:
+    depends_on:
+      provision:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL:?Set the staging DATABASE_URL}
+      DATABASE_URL: postgresql://sonlokma_runtime:${RUNTIME_DB_PASSWORD:?Set RUNTIME_DB_PASSWORD}@db:5432/sonlokma
+      SMS_PROVIDER: ${SMS_PROVIDER:-}
+      SMS_TIMEOUT_MS: ${SMS_TIMEOUT_MS:-5000}
       QR_SECRET: ${QR_SECRET:?Set an independent staging QR_SECRET}
       IYZICO_API_KEY: ${IYZICO_API_KEY:-}
       IYZICO_SECRET_KEY: ${IYZICO_SECRET_KEY:-}
