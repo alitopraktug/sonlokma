@@ -1,3 +1,5 @@
+import { setTimeout, clearTimeout } from 'node:timers';
+
 // Provider adapters must resolve only after the provider accepts the message,
 // respect AbortSignal, and use SmsDeliveryError('REJECTED') for definite rejections.
 export class SmsDeliveryError extends Error {
@@ -18,7 +20,7 @@ export function smsTimeoutMs(value) {
 
 // No phone, code, provider response or credentials are included in errors/logs.
 export async function deliverSms(sendSms, phone, code, timeoutMs = defaultTimeoutMs) {
-  const controller = new AbortController();
+  const controller = new globalThis.AbortController();
   let timer;
   try {
     await Promise.race([
