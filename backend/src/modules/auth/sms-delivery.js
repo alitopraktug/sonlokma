@@ -4,7 +4,7 @@ export class SmsDeliveryError extends Error {
   constructor(kind = 'UNKNOWN') {
     super('SMS delivery failed');
     this.name = 'SmsDeliveryError';
-    this.kind = kind;
+    this.kind = ['REJECTED', 'TIMEOUT', 'UNKNOWN'].includes(kind) ? kind : 'UNKNOWN';
   }
 }
 
