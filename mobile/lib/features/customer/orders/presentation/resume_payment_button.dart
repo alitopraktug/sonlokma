@@ -11,6 +11,7 @@ import '../../checkout/presentation/checkout_controller.dart'
 import '../../checkout/presentation/payment_webview_screen.dart';
 import '../data/orders_repository_impl.dart';
 import '../domain/order.dart';
+import 'order_cards.dart' show isAwaitingPickup;
 import 'orders_providers.dart';
 
 /// Ödeme sırasında uygulama kapandıysa sipariş PENDING_PAYMENT'ta kalır.
@@ -53,7 +54,8 @@ class _ResumePaymentButtonState extends ConsumerState<ResumePaymentButton> {
       if (!mounted) return;
       ref.invalidate(orderProvider(id));
       ref.invalidate(myOrdersProvider);
-      if (latest?.status == OrderStatus.PAID) context.go(Routes.orderQr(id));
+      // Ödenen bağış askıya geçer: teslim QR'ı yoktur, kullanıcı sipariş detayında kalır.
+      if (latest != null && isAwaitingPickup(latest)) context.go(Routes.orderQr(id));
     } on ApiError catch (e) {
       if (!mounted) return;
       ref.invalidate(orderProvider(id)); // ör. RESERVATION_EXPIRED → durum EXPIRED görünsün
