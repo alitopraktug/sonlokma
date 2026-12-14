@@ -53,6 +53,16 @@ jobs:
           '
           docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
+      - name: Verify runtime identity and append-only audit permissions
+        run: |
+          docker compose exec -T backend node --input-type=module <<'JS'
+          import { PrismaClient } from '@prisma/client';
+          const db = new PrismaClient();
+          const [row] = await db.$queryRaw`SELECT current_user AS name`;
+          if (row.name !== 'sonlokma_runtime') throw Error('Unexpected database identity');
+          await db.$disconnect();
+          JS
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma < deploy/check-role.sql
       - name: Verify volume after PostgreSQL restart
         run: |
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
