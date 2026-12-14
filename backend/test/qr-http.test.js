@@ -281,6 +281,16 @@ test('QR endpoints through HTTP and PostgreSQL',
       }), 400, 'QR_INVALID');
     });
 
+    await t.test('an existing JWT loses pickup access when verification is revoked', async () => {
+      const where = { id: ownerId };
+      await db.user.update({ where, data: { phoneVerified: false } });
+      try {
+        await error(await verify({ token: ticket.token }, ownerToken), 401, 'UNAUTHORIZED');
+      } finally {
+        await db.user.update({ where, data: { phoneVerified: true } });
+      }
+    });
+
     await t.test('POST completes pickup with short code', async () => {
       const response = await verify({
         shortCode: ticket.shortCode
@@ -338,6 +348,8 @@ test('QR endpoints through HTTP and PostgreSQL',
       const delivered = await verify({ token: fresh.token });
       assert.equal(delivered.status, 200);
       assert.equal((await delivered.json()).status, 'PICKED_UP');
+      await error(await verify({ shortCode: fresh.shortCode }), 409, 'QR_ALREADY_USED');
+      await error(await verify({ token: fresh.token }), 409, 'QR_ALREADY_USED');
     });
 
     await t.test('POST enforces HTTP 429 rate limit', async () => {
