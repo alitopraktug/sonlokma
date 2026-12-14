@@ -64,8 +64,8 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
   Future<void> _setBrightness(bool max) async {
     try {
       max
-          ? await ScreenBrightness().setScreenBrightness(1.0)
-          : await ScreenBrightness().resetScreenBrightness();
+          ? await ScreenBrightness.instance.setApplicationScreenBrightness(1.0)
+          : await ScreenBrightness.instance.resetApplicationScreenBrightness();
     } catch (_) {/* desteklenmeyen platform / test → önemsiz */}
   }
 
