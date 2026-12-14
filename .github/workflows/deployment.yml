@@ -22,6 +22,7 @@ jobs:
       POSTGRES_PASSWORD: disposable_ci_password
       DATABASE_URL: postgresql://sonlokma:disposable_ci_password@db:5432/sonlokma
       JWT_SECRET: disposable_ci_jwt_value_only_32_chars
+      OTP_SECRET: disposable_ci_otp_value_only_32_chars
       QR_SECRET: disposable_ci_qr_value_only_32_chars
     steps:
       - uses: actions/checkout@v4
