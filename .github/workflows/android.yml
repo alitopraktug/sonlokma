@@ -1,0 +1,61 @@
+name: android
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "mobile/android/**"
+      - "mobile/pubspec.yaml"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "API adresi (https, ör. https://HOST/api/v1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Generate freezed / json_serializable code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Build release APK
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url || 'https://api.invalid/api/v1' }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonlokma-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
