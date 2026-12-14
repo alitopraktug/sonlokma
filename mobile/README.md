@@ -30,7 +30,7 @@ bildirimsiz çalışır (çökmez).
 **Testler:**
 ```powershell
 flutter test                                          # unit + widget
-flutter test integration_test/purchase_flow_test.dart # emülatör açıkken
+flutter test integration_test/customer_flows_test.dart # emülatör açıkken
 ```
 
 Konum yoksa varsayılan merkez: `--dart-define=DEFAULT_LAT=.. --dart-define=DEFAULT_LNG=..`
