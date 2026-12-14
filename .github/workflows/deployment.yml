@@ -106,6 +106,10 @@ jobs:
           test "$(query sonlokma_restore "SELECT count(*) FROM pg_constraint WHERE conrelid = 'deployment_probe_child'::regclass AND contype = 'f' AND convalidated;")" = 1
           test "$(query sonlokma_restore "INSERT INTO deployment_probe_child (probe, note) VALUES (13, 'sequence-probe') RETURNING id;" | head -n 1)" = 3
           echo "PostgreSQL backup/restore verified: 2 rows, matching migration fingerprints, validated foreign key and next identity 3."
+      - name: Reapply and verify grants after ACL-free restore
+        run: |
+          docker compose exec -T -e RUNTIME_DB_PASSWORD="$RUNTIME_DB_PASSWORD" db psql -X -U sonlokma -d sonlokma_restore < deploy/runtime.sql
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma_restore < deploy/check-role.sql
       - name: Scan the built runtime image with Trivy
         shell: bash
         run: |
