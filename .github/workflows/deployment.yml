@@ -74,7 +74,7 @@ jobs:
           for file in backend/prisma/migrations/2026{11,120[1-8]}*/migration.sql; do
             sql < "$file"
           done
-          sql -c "INSERT INTO \"User\" (id,name) VALUES (gen_random_uuid(),'upgrade-probe')"
+          sql -c "INSERT INTO \"User\" (id,name,phone) VALUES (gen_random_uuid(),'upgrade-probe','+12025550124')"
           for file in backend/prisma/migrations/20261211*/migration.sql; do
             sql < "$file"
           done

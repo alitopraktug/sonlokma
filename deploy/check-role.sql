@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
-INSERT INTO "User" (id, role) VALUES ('00000000-0000-4000-8000-000000000001', 'ADMIN');
+INSERT INTO "User" (id, role, phone) VALUES ('00000000-0000-4000-8000-000000000001', 'ADMIN', '+12025550123');
 INSERT INTO "Neighborhood" (id,name,district,city,lat,lng)
 VALUES ('00000000-0000-4000-8000-000000000002','test','test','test',0,0);
 INSERT INTO "Business" (id,"ownerId","neighborhoodId",name,category,address,lat,lng)
