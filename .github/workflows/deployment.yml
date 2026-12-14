@@ -63,6 +63,24 @@ jobs:
           await db.$disconnect();
           JS
           docker compose exec -T db psql -X -U sonlokma -d sonlokma < deploy/check-role.sql
+      - name: Upgrade a populated pre-audit database
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose exec -T db createdb -U sonlokma upgrade_probe
+          sql() {
+            docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U sonlokma -d upgrade_probe "$@"
+          }
+          for file in backend/prisma/migrations/2026{11,120[1-8]}*/migration.sql; do
+            sql < "$file"
+          done
+          sql -c "INSERT INTO \"User\" (id,name) VALUES (gen_random_uuid(),'upgrade-probe')"
+          for file in backend/prisma/migrations/20261211*/migration.sql; do
+            sql < "$file"
+          done
+          test "$(sql -c "SELECT count(*) FROM \"User\" WHERE name='upgrade-probe'")" = 1
+          test "$(sql -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname='AdminBusinessDecision'")" = t
+          test "$(sql -c "SELECT is_nullable FROM information_schema.columns WHERE table_name='Order' AND column_name='originalUnitPrice'")" = YES
       - name: Verify volume after PostgreSQL restart
         run: |
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
