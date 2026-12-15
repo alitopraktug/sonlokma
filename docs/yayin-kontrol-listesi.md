@@ -16,13 +16,11 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 
 ## Şirketten gelecekler
 
-- [ ] Google Play geliştirici hesabına erişim
-- [ ] Apple Developer hesabı (iOS sürümü için)
+- [ ] Google Play ve App Store hesaplarına davet (Gmail ve iCloud adresleri Ümit Bey'e iletildi)
 - [ ] Android imzalama anahtarı ve güvenli saklama yeri
-- [ ] Google Maps API anahtarı (`GOOGLE_MAPS_API_KEY` sırrı)
 - [ ] iyzico canlı hesap anahtarları
 - [ ] `sonlokma.truncgil.com` için DNS kaydı
-- [ ] Gizlilik politikası ve KVKK aydınlatma metni (veri sorumlusu bilgisiyle)
+- [ ] Gizlilik politikası: Trunçgil'in politika sayfası kullanılacak, Play Console'a adresi girilir
 
 ## Android sürümü
 
@@ -30,6 +28,7 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 - [x] Uygulama ikonu (#83)
 - [x] Sürüm `1.0.0+1`
 - [ ] Release APK/AAB gerçek imzalama anahtarıyla, gerçek API adresiyle derlenir (`android` iş akışı, `api_base_url` girdisi)
+- [ ] Harita OpenStreetMap ile, anahtar gerekmez (#96)
 - [ ] Gerçek bir telefonda kurulum, giriş, satın alma, bağış, askıdan alma ve QR teslim denenir
 - [ ] Play Console: uygulama adı, kısa ve uzun açıklama, ekran görüntüleri, gizlilik politikası adresi, veri güvenliği formu, içerik derecelendirmesi
 - [ ] İlk olarak kapalı test kanalına yüklenir
@@ -37,7 +36,7 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 ## iOS sürümü
 
 - [ ] `mobile/ios` projesi oluşturulur (şu an yok)
-- [ ] Mac ve Xcode ile derleme, App Store Connect kaydı
+- [ ] Mac ve Xcode ile derleme (ekipte Mac yok; GitHub Actions macOS makinesi denenebilir), App Store Connect kaydı
 
 iOS ilk sürüme yetişmezse Android ile çıkılır, iOS sonraki sürüme kalır.
 
