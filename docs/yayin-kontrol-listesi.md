@@ -16,7 +16,7 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 
 ## Şirketten gelecekler
 
-- [ ] Google Play ve App Store hesaplarına davet (Gmail ve iCloud adresleri Ümit Bey'e iletildi)
+- [ ] Google Play ve App Store hesaplarına davet (ekibin Gmail ve iCloud adresleri Ümit Bey'e gönderilecek)
 - [ ] Android imzalama anahtarı ve güvenli saklama yeri
 - [ ] iyzico canlı hesap anahtarları
 - [ ] `sonlokma.truncgil.com` için DNS kaydı
