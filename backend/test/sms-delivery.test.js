@@ -66,10 +66,15 @@ test('production OTP route returns contract-shaped 503 without a provider', asyn
     }
   });
   await once(server, 'listening');
-  const response = await fetch('http://127.0.0.1:' + server.address().port + '/otp/send', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone: '+12025550123' })
-  });
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { code: 'SERVICE_UNAVAILABLE', message: 'SMS hizmeti hazır değil.' });
+  for (const [path, body] of [
+    ['send', { phone: '+12025550123' }],
+    ['verify', { phone: '+12025550123', code: '123456' }]
+  ]) {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/otp/' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { code: 'SERVICE_UNAVAILABLE', message: 'SMS hizmeti hazır değil.' });
+  }
 });
