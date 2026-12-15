@@ -75,8 +75,13 @@ test('business publication and stock changes through HTTP and PostgreSQL',
     assert.equal((await request('POST', '', null, input)).status, 401);
     assert.equal((await request('POST', '', customer, input)).status, 403);
     assert.equal((await request('POST', '', pending, input)).status, 403);
-    assert.equal((await request('POST', '', owner, { ...input, price: -1 })).status, 400);
-    const created = await request('POST', '', owner, input);
+    for (const price of [0, -1]) {
+      const rejected = await request('POST', '', owner, { ...input, price });
+      assert.equal(rejected.status, 400);
+      assert.equal((await rejected.json()).code, 'VALIDATION_ERROR');
+    }
+    assert.equal(await db.package.count({ where: { business: { ownerId: owner } } }), 0);
+    const created = await request('POST', '', owner, { ...input, price: 1 });
     assert.equal(created.status, 201);
     const pack = await created.json();
     assert.equal(pack.available, 3);
@@ -87,6 +92,21 @@ test('business publication and stock changes through HTTP and PostgreSQL',
     assert.equal((await request('PATCH', path, foreign, input)).status, 404);
     assert.equal((await request('DELETE', path, foreign)).status, 404);
     assert.deepEqual(await (await request('GET', '', foreign)).json(), { items: [], nextCursor: null });
+
+    assert.equal(pack.price, 1);
+    for (const price of [0, -1]) {
+      const rejected = await request('PATCH', path, owner, { ...input, price });
+      assert.equal(rejected.status, 400);
+      assert.equal((await rejected.json()).code, 'VALIDATION_ERROR');
+    }
+    const where = { id: pack.id };
+    assert.equal((await db.package.findUniqueOrThrow({ where })).price, 1);
+    const regular = await request('PATCH', path, owner, input);
+    assert.equal(regular.status, 200);
+    assert.equal((await regular.json()).price, input.price);
+    const minimum = await request('PATCH', path, owner, { ...input, price: 1 });
+    assert.equal(minimum.status, 200);
+    assert.equal((await minimum.json()).price, 1);
 
     const reserved = await reserveOrder(db, {
       userId: customer, packageId: pack.id, quantity: 2, idempotencyKey: randomUUID()

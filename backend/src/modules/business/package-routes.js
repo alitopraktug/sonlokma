@@ -10,7 +10,7 @@ const input = z.object({
   title: z.string().trim().min(1),
   category: z.enum(['BAKERY', 'CAFE', 'RESTAURANT', 'MARKET']),
   originalPrice: int,
-  price: int,
+  price: int.min(1),
   quantity: int.min(1),
   pickupStart: instant,
   pickupEnd: instant,
