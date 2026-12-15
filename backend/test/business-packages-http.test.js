@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { URL } from 'node:url';
@@ -46,8 +46,9 @@ test('business publication and stock changes through HTTP and PostgreSQL',
       }
     });
 
-    await db.user.createMany({ data: userIds.map(id => ({
-      id, role: id === customer ? 'CUSTOMER' : 'BUSINESS', phoneVerified: true
+    const phone = randomInt(100_000_000, 999_999_996);
+    await db.user.createMany({ data: userIds.map((id, index) => ({
+      id, role: id === customer ? 'CUSTOMER' : 'BUSINESS', phone: '+905' + (phone + index), phoneVerified: true
     })) });
     await db.neighborhood.create({ data: {
       id: neighborhoodId, name: neighborhoodId, district: 'Test', city: 'Test', lat: 41, lng: 29
