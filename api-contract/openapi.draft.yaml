@@ -538,6 +538,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PackageDetail' }
+        '400':
+          description: Geçersiz paket bilgisi veya ayrılmış stoktan düşük adet (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/Error' }
     delete:
       tags: [business]
@@ -899,8 +904,8 @@ components:
         category: { $ref: '#/components/schemas/Category' }
         contentHints: { type: array, items: { type: string } }
         allergens: { type: array, items: { $ref: '#/components/schemas/Allergen' } }
-        originalPrice: { type: integer, description: kuruş }
-        price: { type: integer, description: kuruş }
+        originalPrice: { type: integer, minimum: 1, maximum: 2147483647, description: 'Kuruş, satış fiyatından düşük olamaz.' }
+        price: { type: integer, minimum: 1, maximum: 2147483647, description: 'Satış fiyatı (kuruş).' }
         quantity: { type: integer, minimum: 1 }
         pickupStart: { type: string, format: date-time }
         pickupEnd: { type: string, format: date-time }
