@@ -171,13 +171,13 @@ test('QR endpoints through HTTP and PostgreSQL',
         }
       });
 
-    const sign = id =>
+    const sign = (id, expiration = '15m') =>
       new SignJWT({})
         .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
         .setSubject(id)
         .setIssuer('sonlokma')
         .setAudience('sonlokma-api')
-        .setExpirationTime('15m')
+        .setExpirationTime(expiration)
         .sign(Buffer.from(secret));
 
     const [
@@ -185,7 +185,7 @@ test('QR endpoints through HTTP and PostgreSQL',
       ownerToken,
       strangerToken,
       adminToken
-    ] = await Promise.all(userIds.map(sign));
+    ] = await Promise.all(userIds.map(id => sign(id)));
 
     const base =
       'http://127.0.0.1:' +
@@ -254,6 +254,11 @@ test('QR endpoints through HTTP and PostgreSQL',
         await verify({ token: ticket.token }, null),
         401, 'UNAUTHORIZED'
       );
+    });
+
+    await t.test('POST rejects an expired signed business session', async () => {
+      const expired = await sign(ownerId, Math.floor(Date.now() / 1000) - 60);
+      await error(await verify({ token: ticket.token }, expired), 401, 'UNAUTHORIZED');
     });
 
     await t.test('POST rejects CUSTOMER and ADMIN roles', async () => {
