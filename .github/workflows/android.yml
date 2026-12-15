@@ -50,7 +50,6 @@ jobs:
       - name: Build release APK
         env:
           API_BASE_URL: ${{ inputs.api_base_url || 'https://api.invalid/api/v1' }}
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - uses: actions/upload-artifact@v4
