@@ -10,6 +10,7 @@ import 'package:sonlokma/features/customer/discover/domain/discover_repository.d
 import 'package:sonlokma/features/customer/discover/domain/geo_point.dart';
 import 'package:sonlokma/features/customer/discover/domain/nearby_package.dart';
 import 'package:sonlokma/features/customer/discover/presentation/providers/location_provider.dart';
+import 'package:sonlokma/features/customer/discover/presentation/providers/nearby_provider.dart';
 import 'package:sonlokma/features/customer/discover/presentation/widgets/package_map_view.dart';
 
 class MockDiscover extends Mock implements DiscoverRepository {}
@@ -21,8 +22,8 @@ class FixedLocation implements LocationService {
   Future<void> openSettings(LocationIssue issue) async {}
 }
 
-NearbyPackage pkg(String id) => NearbyPackage(
-      id: id, title: 'Paket $id', imageUrl: null, price: 5000, originalPrice: 10000,
+NearbyPackage pkg(String id, {int price = 5000}) => NearbyPackage(
+      id: id, title: 'Paket $id', imageUrl: null, price: price, originalPrice: 10000,
       availableQuantity: 3, pickupStart: DateTime(2026, 12, 15, 20),
       pickupEnd: DateTime(2026, 12, 15, 21), distanceMeters: 500, businessId: 'b1',
       businessName: 'Mahalle Fırını', category: BusinessCategory.BAKERY,
@@ -51,12 +52,40 @@ void main() {
     }
 
     expect(find.byType(FlutterMap), findsOneWidget);
-    expect(find.text('© OpenStreetMap'), findsOneWidget);
+    expect(find.textContaining('© OpenStreetMap contributors'), findsOneWidget);
     expect(find.byKey(const Key('map_package_card')), findsNothing);
 
     await t.tap(find.byKey(const ValueKey('pin-p1')));
     await t.pump();
     expect(find.byKey(const Key('map_package_card')), findsOneWidget);
     expect(find.textContaining('Mahalle Fırını'), findsOneWidget);
+  });
+
+  testWidgets('seçili paketin fiyatı yenilenince kart güncel fiyatı gösterir', (t) async {
+    final repo = MockDiscover();
+    var price = 5000;
+    when(() => repo.nearby(any()))
+        .thenAnswer((_) async => CursorPage(items: [pkg('p1', price: price)], nextCursor: null));
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        discoverRepositoryProvider.overrideWithValue(repo),
+        locationServiceProvider.overrideWithValue(FixedLocation()),
+      ],
+      child: const MaterialApp(home: Scaffold(body: PackageMapView())),
+    ));
+    for (var i = 0; i < 20 && find.byKey(const ValueKey('pin-p1')).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.tap(find.byKey(const ValueKey('pin-p1')));
+    await t.pump();
+    final card = find.byKey(const Key('map_package_card'));
+    expect(find.descendant(of: card, matching: find.textContaining('50')), findsOneWidget);
+
+    price = 4000;
+    ProviderScope.containerOf(t.element(find.byType(PackageMapView))).invalidate(nearbyProvider);
+    for (var i = 0; i < 20 && find.descendant(of: card, matching: find.textContaining('40')).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.descendant(of: card, matching: find.textContaining('40')), findsOneWidget);
   });
 }

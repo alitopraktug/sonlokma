@@ -47,7 +47,9 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
   List<Marker> _markersFor(List<NearbyPackage> items) {
     if (identical(items, _lastItems)) return _markers;
     _lastItems = items;
-    if (_selected != null && !items.any((p) => p.id == _selected!.id)) _selected = null;
+    // Seçili paket yeni listede güncellendiyse (fiyat/stok) kart da güncel örneği göstersin.
+    final sel = _selected;
+    if (sel != null) _selected = items.where((p) => p.id == sel.id).firstOrNull;
     return _markers = [
       for (final p in items)
         Marker(
