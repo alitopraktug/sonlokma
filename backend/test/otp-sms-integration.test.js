@@ -81,6 +81,31 @@ test('OTP delivery outside transaction: concurrent send, failure retry, timeout 
     assert.equal((await row()).digest, '');
     assert.equal((await send()).status, 429);
 
+    // The reservation can expire before settlement (for example, a delayed DB lock).
+    now += 60_000;
+    let expiredStarted;
+    let expiredDone;
+    const expiredEntered = new Promise(resolve => { expiredStarted = resolve; });
+    const expiredHeld = new Promise(resolve => { expiredDone = resolve; });
+    let expiredCode;
+    adapter = (_phone, otp) => { expiredCode = otp; expiredStarted(); return expiredHeld; };
+    const expired = slow.send({ phone });
+    try {
+      await expiredEntered;
+      const reserved = await row();
+      now = reserved.expiresAt.getTime();
+      expiredDone();
+      assert.equal((await expired).status, 503);
+      assert.equal((await row()).digest, '');
+      assert.equal((await row()).expiresAt.getTime(), now);
+      assert.equal((await service.verify({ phone, code: expiredCode })).body.code, 'OTP_INVALID');
+      adapter = () => {};
+      assert.equal((await send()).status, 204);
+    } finally {
+      expiredDone();
+      await expired;
+    }
+
     // Simulate a newer reservation after the old attempt's lease expires.
     now += 60_000;
     let oldStarted;

@@ -61,6 +61,11 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
     return withPhone(phone, async (tx, phoneKey, row, now) => {
       if (row?.digest !== reservation.marker) return unavailable();
       if (delivery === 'ACCEPTED') {
+        // A delayed response must not revive a reservation whose OTP lifetime ended.
+        if (row.expiresAt <= now) {
+          await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '' } });
+          return unavailable();
+        }
         await tx.otpChallenge.update({ where: { phoneKey }, data: {
           digest: codeHash(phoneKey, reservation.code), sentAt: new Date(now),
           expiresAt: new Date(now + 3 * minute)
