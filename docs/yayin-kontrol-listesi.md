@@ -8,16 +8,18 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 
 | Adım | Sahibi | Takip | Durum |
 | --- | --- | --- | --- |
-| SMS sağlayıcısı seçilip bağlanması; şu an development dışında OTP `503` döner | Siret, sağlayıcı hesabı şirketten | #84, #85 | PR onaylı, sağlayıcı bekleniyor |
-| Ödeme başlatma ve iyzico geri dönüş uçları (`/orders/{id}/checkout`, `/payments/callback`) | Yusuf | #19 | Yapılacak |
-| İşletme başvurusu ve paket uçları (`/business/apply`, `/business/packages`) | Yusuf | #19 | Yapılacak |
-| Sunucunun herkese açık HTTPS adresi ve alan adı | Yusuf, DNS şirketten | #22, #88 | Staging hazırlanıyor |
-| Production sırlarının ayrı ve güçlü olması | Yusuf | #87 | İncelemede |
+| SMS sağlayıcısı seçilip bağlanması; şu an development dışında OTP `503` döner | Siret, sağlayıcı hesabı şirketten | #84, #85 | OTP süre kontrolü ve gerçek SMS sağlayıcısı bekleniyor |
+| Ödeme: iyzico geri dönüşü #93'te; checkout başlangıcı (`/orders/{id}/checkout`) ve gerçek ödeme entegrasyon testleri açık | Yusuf | #19, #93 | Kısmen devam ediyor |
+| İşletme paket yönetimi #92'de; işletme başvurusu (`/business/apply`) açık | Yusuf | #19, #92 | Kısmen devam ediyor |
+| Sunucunun herkese açık HTTPS adresi ve alan adı | Yusuf, DNS şirketten | #22, #88 | Staging CI kontrolleri geçti; gerçek DNS ve HTTPS doğrulaması bekleniyor |
+| Production sırlarının ayrı ve güçlü olması | Yusuf | #87 | Onaylandı, merge bekliyor |
 
 ## Şirketten gelecekler
 
 - [ ] Google Play ve App Store hesaplarına davet (ekibin Gmail ve iCloud adresleri Ümit Bey'e gönderilecek)
 - [ ] Android imzalama anahtarı ve güvenli saklama yeri
+- [ ] SMS sağlayıcı hesabı ve gönderici adı (sender ID)
+- [ ] iyzico sandbox erişimi
 - [ ] iyzico canlı hesap anahtarları
 - [ ] `sonlokma.truncgil.com` için DNS kaydı
 - [ ] Gizlilik politikası: Trunçgil'in politika sayfası kullanılacak, Play Console'a adresi girilir
