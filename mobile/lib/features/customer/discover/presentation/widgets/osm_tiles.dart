@@ -6,7 +6,10 @@ import '../../domain/geo_point.dart';
 import '../../domain/nearby_package.dart';
 
 /// OpenStreetMap karoları: API anahtarı ve ücret yok.
-/// OSM kullanım kuralı: uygulamayı tanıtan User-Agent ve görünür "© OpenStreetMap" yazısı.
+/// OSM karo politikası (operations.osmfoundation.org/policies/tiles): uygulamayı tanıtan
+/// User-Agent, görünür "© OpenStreetMap contributors" atfı ve lisans adresi, karoların
+/// önbelleğe alınması. flutter_map 8.2 karoları varsayılan olarak diskte önbellekler
+/// (BuiltInMapCachingProvider, sunucunun Cache-Control süresine uyar).
 /// Kullanıcı artarsa urlTemplate ücretli/kendi karo sunucusuyla değiştirilir.
 TileLayer osmTileLayer() => TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -14,7 +17,21 @@ TileLayer osmTileLayer() => TileLayer(
       maxNativeZoom: 19,
     );
 
-const osmAttribution = SimpleAttributionWidget(source: Text('© OpenStreetMap'));
+/// Dar ekranda taşmasın diye alt satıra kayabilen, her zaman görünen atıf.
+const osmAttribution = Align(
+  alignment: Alignment.bottomRight,
+  child: ColoredBox(
+    color: Color(0xCCFFFFFF),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Text(
+        '© OpenStreetMap contributors · ODbL · openstreetmap.org/copyright',
+        style: TextStyle(fontSize: 10, color: Colors.black87),
+        textAlign: TextAlign.right,
+      ),
+    ),
+  ),
+);
 
 LatLng toLatLng(GeoPoint p) => LatLng(p.lat, p.lng);
 
