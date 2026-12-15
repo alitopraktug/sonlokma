@@ -19,7 +19,9 @@ dependencies:
   json_annotation: ^4.12.0
   uuid: ^4.5.1
   intl: ^0.20.3 # flutter_localizations ile aynı sürüm olmalı
-  google_maps_flutter: ^2.10.0 # ClusterManager (yerleşik clustering) 2.9+ ile geldi
+  flutter_map: ">=8.2.2 <8.3.0" # OSM karoları, anahtar gerekmez. 8.3 Marker.useDimensionsInMeters ekledi, marker_cluster 8.2.2 onunla derlenmiyor
+  flutter_map_marker_cluster: ^8.2.2
+  latlong2: ^0.9.1
   geolocator: ^13.0.2
   webview_flutter: ^4.10.0
   qr_flutter: ^4.1.0
