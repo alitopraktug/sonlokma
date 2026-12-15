@@ -38,9 +38,9 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 ## iOS sürümü
 
 - [ ] `mobile/ios` projesi oluşturulur (şu an yok)
-- [ ] Mac ve Xcode ile derleme (ekipte Mac yok; GitHub Actions macOS makinesi denenebilir), App Store Connect kaydı
+- [ ] Mac ve Xcode ile derleme, App Store Connect kaydı (ekipte Mac yok, Emircan bekleniyor)
 
-iOS ilk sürüme yetişmezse Android ile çıkılır, iOS sonraki sürüme kalır.
+iOS tarafı Emircan'ı bekliyor. İlk sürüm Android ile çıkar, iOS sonraki sürüme kalır.
 
 ## Sunucu
 
