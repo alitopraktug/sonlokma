@@ -123,8 +123,15 @@ class PackagePreviewScreen extends StatelessWidget {
               if (photoUrl.isNotEmpty) 'photoUrl': photoUrl,
             },
           )
-        else
+        else ...[
           const BusinessAction(label: 'Paketi yayınla'),
+          const SizedBox(height: AppSizes.space1),
+          BusinessAction(
+            label: 'Düzenle',
+            secondary: true,
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
       ],
     );
   }
