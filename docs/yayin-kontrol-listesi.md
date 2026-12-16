@@ -8,13 +8,13 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 
 | Adım | Sahibi | Takip | Durum |
 | --- | --- | --- | --- |
-| SMS sağlayıcısı seçilip bağlanması; şu an development dışında OTP `503` döner | Siret, sağlayıcı hesabı şirketten | #84, #85 | OTP süre kontrolü #85'te düzeltildi (Yusuf tekrar inceleyecek); gerçek SMS sağlayıcısı bekleniyor |
+| SMS sağlayıcısı seçilip bağlanması; şu an development dışında OTP `503` döner | Siret, sağlayıcı hesabı şirketten | #84, #85 | #85 ve #86 main'e birleşti; gerçek SMS sağlayıcısı bekleniyor |
 | Ödeme: iyzico geri dönüşü #93'te; checkout başlangıcı (`/orders/{id}/checkout`) ve gerçek ödeme entegrasyon testleri açık | Yusuf | #19, #93 | Kısmen devam ediyor |
 | İşletme paket yönetimi #92'de; işletme başvurusu (`/business/apply`) açık | Yusuf | #19, #92 | Kısmen devam ediyor |
 | Sunucunun herkese açık HTTPS adresi ve alan adı | Yusuf, DNS şirketten | #22, #88 | Staging CI kontrolleri geçti; gerçek DNS ve HTTPS doğrulaması bekleniyor |
 | Production sırlarının ayrı ve güçlü olması | Yusuf | #87 | Onaylandı, merge bekliyor |
-| Askıda yemek uçtan uca doğrulaması: gerçek ödeme sonrası bağış → askı kaydı → tekrar gelen callback'te çift kayıt olmaması → başka kullanıcının claim'i → gerçek FCM bildirimi → A çıkış / B giriş izolasyonu. Test edilmeden tamamlandı sayılmaz | Siret, Yusuf | #18 | Bekliyor |
-| Askıda yemek alıcı alanının teyidi | Siret | #49 | Açık |
+| Askıda yemek uçtan uca doğrulaması: gerçek ödeme sonrası bağış → askı kaydı → tekrar gelen callback'te çift kayıt olmaması → başka kullanıcının claim'i → gerçek FCM bildirimi → A çıkış / B giriş izolasyonu. Test edilmeden tamamlandı sayılmaz | Siret, Yusuf | #18 | #93'te PostgreSQL üzerinde callback, claim ve tek bildirim kaydı doğrulandı; gerçek iyzico ve FCM ile deneme bekliyor |
+| Checkout ödeme alıcısı bilgileri: elden teslimde shippingAddress kaynağı ve identityNumber gerekliliğinin iyzico ile teyidi | Yusuf | #49 | Açık |
 
 ## Şirketten gelecekler
 
