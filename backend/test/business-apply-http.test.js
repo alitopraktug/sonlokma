@@ -13,7 +13,11 @@ test('application validates input and always uses the authenticated owner and pe
   let owner = true;
   let area = true;
   const tx = {
-    $queryRaw: async sql => (sql[0].includes('"User"') ? owner : area) ? [{ id }] : [],
+    $queryRaw: async sql => {
+      const isOwner = sql[0].includes('"User"');
+      if (!isOwner) assert.doesNotMatch(sql.join('?'), /FOR .*SHARE|FOR .*UPDATE/i);
+      return (isOwner ? owner : area) ? [{ id }] : [];
+    },
     business: {
       findFirst: async ({ where }) => rows.find(row => row.ownerId === where.ownerId &&
         where.status.in.includes(row.status)),

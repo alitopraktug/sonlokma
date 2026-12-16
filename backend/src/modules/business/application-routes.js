@@ -29,8 +29,9 @@ export function createApplicationRouter(db, authenticate) {
         where: { ownerId, status: { in: ['PENDING', 'APPROVED'] } }, select: { id: true }
       });
       if (current) return 409;
-      const [area] = await tx.$queryRaw`
-        SELECT id FROM "Neighborhood" WHERE id = ${input.data.neighborhoodId}::uuid FOR KEY SHARE`;
+      // The staging role has SELECT only on Neighborhood. The FK protects the insert.
+    const [area] = await tx.$queryRaw`
+        SELECT id FROM "Neighborhood" WHERE id = ${input.data.neighborhoodId}::uuid`;
       if (!area) return 400;
       await tx.business.create({ data: { ...input.data, ownerId, status: 'PENDING' } });
       return 202;
