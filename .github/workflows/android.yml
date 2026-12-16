@@ -47,6 +47,20 @@ jobs:
       - name: Generate freezed / json_serializable code
         run: dart run build_runner build --delete-conflicting-outputs
 
+      # Mağaza imzası: ANDROID_KEYSTORE_BASE64 ve şifreler GitHub Secrets'ta ise release imzalı
+      # olur. Secret yoksa (PR'lar, fork'lar) build.gradle.kts debug anahtarına düşer.
+      - name: Write signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "İmza anahtarı yok, debug imzasıyla devam."; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.keystore
+          printf "storeFile=upload.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+
       - name: Build release APK
         env:
           API_BASE_URL: ${{ inputs.api_base_url || 'https://api.invalid/api/v1' }}
@@ -56,5 +70,20 @@ jobs:
         with:
           name: sonlokma-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      # Play Store APK değil AAB kabul ediyor; yalnız elle çalıştırınca (gerçek API adresiyle) üretilir.
+      - name: Build release AAB
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: sonlokma-aab
+          path: mobile/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
