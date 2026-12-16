@@ -1,3 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../presentation/package_connection.dart';
+import '../domain/package_form_validation.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_tokens.dart';
@@ -68,7 +73,7 @@ class PackagePreviewScreen extends StatelessWidget {
           Text('${Fmt.kurus(price)} · %$discount indirim'),
           if (description.isNotEmpty) ...[
             const SizedBox(height: AppSizes.space1),
-            Text(description),
+            Text('Önizleme notu (yayınlanmaz) · $description'),
           ],
         ]),
         const SizedBox(height: AppSizes.space2),
@@ -90,19 +95,36 @@ class PackagePreviewScreen extends StatelessWidget {
           Text(suspendable ? 'Askıya açık' : 'Askıya kapalı'),
         ]),
         const SizedBox(height: AppSizes.space2),
-        const BusinessNotice(
-          title: 'Yayınlama henüz kullanılamıyor',
-          message:
-              'Paket yayınlama bağlantısı hazır olduğunda bu işlem açılacak.',
-        ),
-        const SizedBox(height: AppSizes.space2),
-        const BusinessAction(label: 'Paketi yayınla'),
-        const SizedBox(height: AppSizes.space1),
-        BusinessAction(
-          label: 'Düzenle',
-          secondary: true,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        if (context
+                .dependOnInheritedWidgetOfExactType<
+                  UncontrolledProviderScope
+                >() !=
+            null)
+          PublishPackage(
+            payload: {
+              'title': title,
+              'category': category.code,
+              'contentHints': contentHints,
+              'allergens': allergens.map((value) => value.code).toList(),
+              'originalPrice': originalPrice,
+              'price': price,
+              'quantity': quantity,
+              'pickupStart': PackageFormValidation.pickupUtc(
+                pickupDate,
+                pickupStart.hour,
+                pickupStart.minute,
+              ).toIso8601String(),
+              'pickupEnd': PackageFormValidation.pickupUtc(
+                pickupDate,
+                pickupEnd.hour,
+                pickupEnd.minute,
+              ).toIso8601String(),
+              'suspendable': suspendable,
+              if (photoUrl.isNotEmpty) 'photoUrl': photoUrl,
+            },
+          )
+        else
+          const BusinessAction(label: 'Paketi yayınla'),
       ],
     );
   }
