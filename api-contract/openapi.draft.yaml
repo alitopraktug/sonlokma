@@ -110,6 +110,15 @@ paths:
                   - type: object
                     required: [impact]
                     properties:
+                      businessStatus:
+                        type: string
+                        nullable: true
+                        enum: [PENDING, APPROVED, REJECTED, null]
+                        x-contract-change: true
+                        description: >-
+                          Öneri. BUSINESS hesabı için aktif başvuru veya işletme durumu.
+                          Aktif kayıt yoksa geçmiş ret varsa REJECTED, hiç kayıt yoksa null.
+                          Diğer roller için alan gönderilmez.
                       impact: { $ref: '#/components/schemas/Impact' }
         '401': { $ref: '#/components/responses/Error' }
     patch:
@@ -552,6 +561,10 @@ paths:
       tags: [business]
       x-contract-change: true # brifte yok; işletme girişi akışı (başvuru → admin onayı) bunu gerektiriyor
       summary: İşletme başvurusu; admin onayına kadar businessStatus PENDING
+      description: >-
+        Öneri. Doğrulanmış BUSINESS hesabı başına tek PENDING veya APPROVED kayıt.
+        REJECTED kayıtları denetim için korunur. Yeni başvuru ayrı bir kayıt açar.
+        Mobil istemci durumu GET /users/me üzerinden okuyabilir.
       requestBody:
         required: true
         content:
@@ -570,7 +583,19 @@ paths:
         '202': { description: Başvuru alındı (PENDING) }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Hesabın bekleyen başvurusu veya onaylı işletmesi var.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      code: { type: string, enum: [BUSINESS_APPLICATION_EXISTS] }
+              example:
+                code: BUSINESS_APPLICATION_EXISTS
+                message: Bekleyen başvurunuz veya onaylı işletmeniz var.
         '400': { $ref: '#/components/responses/Error' }
 
   /admin/businesses/pending:
@@ -753,6 +778,7 @@ components:
         - UNAUTHORIZED
         - FORBIDDEN
         - BUSINESS_ALREADY_REVIEWED
+        - BUSINESS_APPLICATION_EXISTS
         - NOT_FOUND
         - OUT_OF_STOCK
         - RESERVATION_EXPIRED
