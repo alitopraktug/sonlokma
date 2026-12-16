@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info:
+  title: SonLokma admin raporları — ekip onayı bekleyen öneri
+  version: 0.1.0-draft
+servers: [{ url: /api/v1 }]
+security: [{ bearer: [] }]
+paths:
+  /admin/reports/donations:
+    get:
+      x-contract-change: true
+      summary: Günlük anonim bağış özeti
+      description: >-
+        Yalnız doğrulanmış, aktif ADMIN.
+        Europe/Istanbul kapanmış gün. Başarıyla havuza eklenen birimler, benzersiz bağış siparişleri ve o gün alınan askılar ayrı sayılır. Kullanıcı kırılımı yok.
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [date, donationOrders, donatedMeals, claimedMeals]
+                properties:
+                  date: { type: string, format: date }
+                  donationOrders: { type: integer, minimum: 0 }
+                  donatedMeals: { type: integer, minimum: 0 }
+                  claimedMeals: { type: integer, minimum: 0 }
+        '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '403': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '503': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+  /admin/reports/abuse:
+    get:
+      x-contract-change: true
+      summary: Askı kullanımında toplu risk sinyalleri
+      description: >-
+        Yalnız doğrulanmış, aktif ADMIN.
+        Europe/Istanbul kapanmış gün. Birden çok hesapla ilişkilendirilen cihaz veya numara grupları ayrı sayılır. Tanımlayıcı, hash ve kişi listesi yok. Beşten küçük sayılar veya yeterli veri yoksa null. FCM tokenı cihaz kimliği sayılmaz. Otomatik yaptırım yok. Veri kaynağı ve saklama süresi onaylanmadan uygulanmaz.
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [date, sharedDeviceGroups, sharedPhoneGroups]
+                properties:
+                  date: { type: string, format: date }
+                  sharedDeviceGroups: { type: integer, minimum: 5, nullable: true }
+                  sharedPhoneGroups: { type: integer, minimum: 5, nullable: true }
+        '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '403': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '503': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
