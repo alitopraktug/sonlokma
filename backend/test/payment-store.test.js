@@ -1,3 +1,4 @@
+import { assertPaymentTestDatabase } from './helpers/payment-test-db.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -12,6 +13,7 @@ const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATAB
 
 test('payment reservations, duplicate callbacks, donations and reversals are atomic in PostgreSQL',
   { skip: !integration }, async t => {
+    assertPaymentTestDatabase();
     const db = new PrismaClient();
     const userId = randomUUID();
     const neighborhoodId = randomUUID();

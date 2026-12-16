@@ -1,3 +1,4 @@
+import { assertPaymentTestDatabase } from './helpers/payment-test-db.js';
 import { claimMeal } from '../src/modules/suspended-meals/suspended-meals-service.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -15,6 +16,7 @@ const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATAB
 
 test('HTTP donation callback creates one available meal per unit exactly once',
   { skip: !integration }, async t => {
+    assertPaymentTestDatabase();
     const db = new PrismaClient();
     const userId = randomUUID();
     const recipient = randomUUID();
