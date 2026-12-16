@@ -41,6 +41,7 @@ services:
       DATABASE_URL: postgresql://sonlokma_runtime:${RUNTIME_DB_PASSWORD:?Set RUNTIME_DB_PASSWORD}@db:5432/sonlokma
       SMS_PROVIDER: ${SMS_PROVIDER:-}
       SMS_TIMEOUT_MS: ${SMS_TIMEOUT_MS:-5000}
+      OTP_SECRET: ${OTP_SECRET:?Set an independent staging OTP_SECRET}
       QR_SECRET: ${QR_SECRET:?Set an independent staging QR_SECRET}
       IYZICO_API_KEY: ${IYZICO_API_KEY:-}
       IYZICO_SECRET_KEY: ${IYZICO_SECRET_KEY:-}
@@ -53,4 +54,3 @@ services:
     cap_drop:
       - ALL
     logging: *bounded-logs
-
