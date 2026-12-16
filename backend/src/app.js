@@ -24,8 +24,8 @@ app.use('/api/v1/auth', createRefreshRouter());
 
 export const db = new PrismaClient();
 const authenticate = createAccessTokenMiddleware(db);
-app.use('/api/v1/business', createApplicationRouter(db, authenticate));
 app.use('/api/v1/admin/businesses', createAdminRouter(db));
+app.use('/api/v1/business', createApplicationRouter(db, authenticate));
 app.use('/api/v1', createQrRouter(db, authenticate));
 app.use('/api/v1', createCatalogRouter(db, authenticate));
 app.use('/api/v1/orders', createOrdersRouter(db, authenticate));
