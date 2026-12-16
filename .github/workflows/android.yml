@@ -74,11 +74,27 @@ jobs:
           retention-days: 14
 
       # Play Store APK değil AAB kabul ediyor; yalnız elle çalıştırınca (gerçek API adresiyle) üretilir.
+      # Dağıtılacak AAB asla debug imzalı ya da sahte adresle çıkmasın: eksik secret veya https
+      # olmayan adres varsa build durur.
       - name: Build release AAB
         if: github.event_name == 'workflow_dispatch'
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
-        run: flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::$v secret eksik, AAB üretilmedi."; exit 1; fi
+          done
+          if [ ! -f android/key.properties ]; then echo "::error::key.properties yazılamadı."; exit 1; fi
+          case "$API_BASE_URL" in
+            https://*.invalid*|https://localhost*|https://127.*) echo "::error::Geçerli bir API adresi değil: $API_BASE_URL"; exit 1 ;;
+            https://?*) ;;
+            *) echo "::error::API adresi https ile başlamalı: $API_BASE_URL"; exit 1 ;;
+          esac
+          flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
