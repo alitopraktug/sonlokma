@@ -1,3 +1,4 @@
+import { claimMeal } from '../src/modules/suspended-meals/suspended-meals-service.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -16,6 +17,7 @@ test('HTTP donation callback creates one available meal per unit exactly once',
   { skip: !integration }, async t => {
     const db = new PrismaClient();
     const userId = randomUUID();
+    const recipient = randomUUID();
     const neighborhoodId = randomUUID();
     const businessId = randomUUID();
     const packageId = randomUUID();
@@ -27,11 +29,11 @@ test('HTTP donation callback creates one available meal per unit exactly once',
         await db.paymentItem.deleteMany({ where: { attempt: { order: { userId } } } });
         await db.paymentAttempt.deleteMany({ where: { order: { userId } } });
         await db.suspendedMeal.deleteMany({ where: { businessId } });
-        await db.order.deleteMany({ where: { userId } });
+        await db.order.deleteMany({ where: { userId: { in: [userId, recipient] } } });
         await db.package.deleteMany({ where: { businessId } });
         await db.business.deleteMany({ where: { id: businessId } });
         await db.neighborhood.deleteMany({ where: { id: neighborhoodId } });
-        await db.user.deleteMany({ where: { id: userId } });
+        await db.user.deleteMany({ where: { id: { in: [userId, recipient] } } });
       } finally {
         await db.$disconnect();
       }
@@ -94,4 +96,18 @@ test('HTTP donation callback creates one available meal per unit exactly once',
       assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).state, 'APPLIED');
       assert.equal(await db.paymentItem.count({ where: { attemptId: attempt.id } }), 1);
     }
+    const device = await db.pushDevice.create({ data: { userId, token: randomUUID() } });
+    const otherPhone = '+905' + randomInt(100_000_000, 999_999_999);
+    await db.user.create({ data: { id: recipient, phone: otherPhone, phoneVerified: true } });
+    const input = { userId: recipient, businessId, idempotencyKey: randomUUID() };
+    const claim = await claimMeal(db, input, () => now);
+    assert.equal(claim.status, 201);
+    assert.equal((await claimMeal(db, input, () => now)).body.id, claim.body.id);
+    const remaining = await meals();
+    assert.equal(remaining.filter(row => row.status === 'AVAILABLE').length, quantity - 1);
+    assert.equal(remaining.filter(row => row.claimOrderId === claim.body.id).length, 1);
+    assert.deepEqual(await db.claimNotification.findMany({
+      where: { claimOrderId: claim.body.id },
+      select: { recipientId: true, deviceId: true, attempts: true }
+    }), [{ recipientId: userId, deviceId: device.id, attempts: 0 }]);
   });
