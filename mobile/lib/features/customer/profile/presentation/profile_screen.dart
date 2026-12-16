@@ -12,6 +12,20 @@ import '../domain/profile.dart';
 /// Play Store, gizlilik politikasının uygulama içinden de açılabilmesini istiyor.
 final privacyPolicyUrl = Uri.parse('https://truncgil.com/privacy');
 
+/// Tarayıcı açılamazsa kullanıcı adresi görüp kendisi açabilsin.
+Future<void> _openPrivacyPolicy(BuildContext context) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(privacyPolicyUrl, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      key: const Key('privacy_policy_error'),
+      content: Text('Gizlilik politikası açılamadı: ${privacyPolicyUrl.toString()}'),
+    ));
+  }
+}
+
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -74,7 +88,7 @@ class ProfileScreen extends ConsumerWidget {
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Gizlilik politikası'),
                 trailing: const Icon(Icons.open_in_new, size: 18),
-                onTap: () => launchUrl(privacyPolicyUrl, mode: LaunchMode.externalApplication),
+                onTap: () => _openPrivacyPolicy(context),
               ),
               ListTile(
                 leading: const Icon(Icons.logout),

@@ -8,6 +8,16 @@ import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/features/customer/profile/data/profile_repository_impl.dart';
 import 'package:sonlokma/features/customer/profile/domain/profile.dart';
 import 'package:sonlokma/features/customer/profile/presentation/profile_screen.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+/// Tarayıcı açamayan platform.
+class _NoBrowser extends UrlLauncherPlatform {
+  @override
+  LinkDelegate? get linkDelegate => null;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async => false;
+}
 
 class MockProfileRepository extends Mock implements ProfileRepository {}
 
@@ -85,5 +95,15 @@ void main() {
     await t.pumpAndSettle();
     verifyNever(() => auth.logout());
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets('gizlilik linki açılamazsa adres gösterilir', (t) async {
+    await pump(t);
+    UrlLauncherPlatform.instance = _NoBrowser();
+    await t.ensureVisible(find.byKey(const Key('privacy_policy')));
+    await t.tap(find.byKey(const Key('privacy_policy')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('privacy_policy_error')), findsOneWidget);
+    expect(find.textContaining('truncgil.com/privacy'), findsOneWidget);
   });
 }
