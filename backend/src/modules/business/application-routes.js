@@ -38,7 +38,7 @@ export function createApplicationRouter(db, authenticate) {
     });
     if (status === 202) return res.status(status).end();
     if (status === 409) return res.status(status).json({
-      code: 'CONFLICT', message: 'Bekleyen başvurunuz veya onaylı işletmeniz var.'
+      code: 'BUSINESS_APPLICATION_EXISTS', message: 'Bekleyen başvurunuz veya onaylı işletmeniz var.'
     });
     return res.status(status).json(status === 403 ? denied : invalid);
   });

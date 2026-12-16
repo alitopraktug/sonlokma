@@ -49,4 +49,11 @@ test('parallel applications create exactly one pending business in PostgreSQL',
     assert.deepEqual(await db.business.findMany({ where: { ownerId }, select: {
       status: true, neighborhoodId: true
     } }), [{ status: 'PENDING', neighborhoodId }]);
+    const first = await db.business.findFirstOrThrow({ where: { ownerId } });
+    await db.business.update({ where: { id: first.id }, data: { status: 'REJECTED' } });
+    assert.equal(await submit(neighborhoodId), 202);
+    const history = await db.business.findMany({ where: { ownerId } });
+    assert.equal(history.length, 2);
+    assert.equal(history.find(row => row.id === first.id).status, 'REJECTED');
+    assert.equal(history.find(row => row.id !== first.id).status, 'PENDING');
   });

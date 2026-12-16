@@ -33,11 +33,20 @@ test('application validates input and always uses the authenticated owner and pe
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
-  const send = async (body, authorization = 'BUSINESS') =>
-    (await fetch('http://127.0.0.1:' + server.address().port + '/business/apply', {
+  const request = async (body, authorization = 'BUSINESS') =>
+    fetch('http://127.0.0.1:' + server.address().port + '/business/apply', {
       method: 'POST', headers: { 'Content-Type': 'application/json', authorization },
       body: JSON.stringify(body)
-    })).status;
+    });
+  const send = async (...args) => (await request(...args)).status;
+  const checkConflict = async () => {
+    const response = await request(input);
+    assert.equal(response.status, 409);
+    assert.deepEqual(await response.json(), {
+      code: 'BUSINESS_APPLICATION_EXISTS',
+      message: 'Bekleyen başvurunuz veya onaylı işletmeniz var.'
+    });
+  };
   assert.equal(await send(input, ''), 401);
   assert.equal(await send(input, 'CUSTOMER'), 403);
   for (const key of Object.keys(input)) assert.equal(await send({ ...input, [key]: undefined }), 400);
@@ -53,10 +62,10 @@ test('application validates input and always uses the authenticated owner and pe
   area = true;
   assert.equal(await send(input), 202);
   assert.deepEqual(rows, [{ ...input, name: 'Cafe', ownerId: id, status: 'PENDING' }]);
-  assert.equal(await send(input), 409);
+  await checkConflict();
   rows[0].status = 'APPROVED';
-  assert.equal(await send(input), 409);
+  await checkConflict();
   rows[0].status = 'REJECTED';
   assert.equal(await send(input), 202);
-  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => row.status), ['REJECTED', 'PENDING']);
 });
