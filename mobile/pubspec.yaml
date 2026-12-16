@@ -29,6 +29,7 @@ dependencies:
   firebase_core: ^3.8.1
   firebase_messaging: ^15.1.6
   mobile_scanner: 7.4.4
+  url_launcher: ^6.3.1 # gizlilik politikası tarayıcıda açılır
 
 dev_dependencies:
   flutter_test:

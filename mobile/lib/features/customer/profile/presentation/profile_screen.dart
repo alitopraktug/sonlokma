@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/auth/auth_controller.dart';
 import '../../../../core/network/api_error.dart';
@@ -7,6 +8,9 @@ import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
 import '../data/profile_repository_impl.dart';
 import '../domain/profile.dart';
+
+/// Play Store, gizlilik politikasının uygulama içinden de açılabilmesini istiyor.
+final privacyPolicyUrl = Uri.parse('https://truncgil.com/privacy');
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -65,6 +69,13 @@ class ProfileScreen extends ConsumerWidget {
             _ImpactGrid(p.impact),
             const SizedBox(height: 24),
             _ActionsCard(children: [
+              ListTile(
+                key: const Key('privacy_policy'),
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: const Text('Gizlilik politikası'),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => launchUrl(privacyPolicyUrl, mode: LaunchMode.externalApplication),
+              ),
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: const Text('Çıkış yap'),

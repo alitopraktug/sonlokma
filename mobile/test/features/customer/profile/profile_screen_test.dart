@@ -55,6 +55,7 @@ void main() {
     expect(find.text('Ali'), findsOneWidget);
     expect(find.text('Öğrenci'), findsNothing);
     expect(find.text('Sosyal etki'), findsOneWidget);
+    expect(find.byKey(const Key('privacy_policy')), findsOneWidget);
   });
 
   testWidgets('hesap silmede vazgeç → istek gitmez', (t) async {
