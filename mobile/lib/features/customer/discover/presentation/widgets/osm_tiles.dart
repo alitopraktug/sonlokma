@@ -13,7 +13,7 @@ import '../../domain/nearby_package.dart';
 /// Kullanıcı artarsa urlTemplate ücretli/kendi karo sunucusuyla değiştirilir.
 TileLayer osmTileLayer() => TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      userAgentPackageName: 'com.sonlokma.sonlokma',
+      userAgentPackageName: 'com.truncgil.sonlokma',
       maxNativeZoom: 19,
     );
 
