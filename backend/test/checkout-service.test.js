@@ -70,3 +70,58 @@ test('ambiguous initialization failures stay locked and discard sensitive detail
   await assert.rejects(startCheckout(db, input, profile, provider), { message: 'IYZICO_UNAVAILABLE' });
   await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_IN_PROGRESS' });
 });
+
+test('local failures leave no attempt and a corrected retry starts once', async () => {
+  const { db, order } = fixture();
+  let calls = 0;
+  const provider = { initialize: async () => {
+    calls++;
+    return { token: randomUUID(), paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/test' };
+  } };
+  const broken = {};
+  broken.self = broken;
+  await assert.rejects(startCheckout(db, input, { ...profile, buyer: broken }, provider),
+    { code: 'IYZICO_INPUT' });
+  order.package.title = ' ';
+  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_UNAVAILABLE' });
+  assert.equal(await db.paymentAttempt.findFirst(), undefined);
+  assert.equal(calls, 0);
+  order.package.title = 'Test';
+  await startCheckout(db, input, profile, provider);
+  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls, 1);
+});
+
+test('a concurrent request cannot start while the provider is pending or after timeout', async () => {
+  const { db } = fixture();
+  const started = Promise.withResolvers();
+  const pending = Promise.withResolvers();
+  let calls = 0;
+  const provider = { initialize: () => {
+    calls++;
+    started.resolve();
+    return pending.promise;
+  } };
+  const submit = () => startCheckout(db, input, profile, provider);
+  const first = submit();
+  await started.promise;
+  await assert.rejects(submit(), { code: 'CHECKOUT_IN_PROGRESS' });
+  pending.reject(new Error('timeout'));
+  await assert.rejects(first, { code: 'IYZICO_UNAVAILABLE' });
+  await assert.rejects(submit(), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal((await db.paymentAttempt.findFirst()).state, 'INITIALIZING');
+  assert.equal(calls, 1);
+});
+
+test('failed token persistence must not authorize a second provider request', async () => {
+  const { db } = fixture();
+  db.paymentAttempt.updateMany = async () => { throw new Error('private database detail'); };
+  let calls = 0;
+  const provider = { initialize: async () => {
+    calls++;
+    return { token: randomUUID(), paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/test' };
+  } };
+  await assert.rejects(startCheckout(db, input, profile, provider), { message: 'IYZICO_UNAVAILABLE' });
+  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls, 1);
+});

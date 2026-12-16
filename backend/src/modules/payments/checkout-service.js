@@ -7,25 +7,27 @@ function failure(code) {
 
 // Internal only. The caller must supply trusted, prevalidated profile data once #49 is agreed.
 export async function startCheckout(db, { orderId, userId }, profile, provider = createIyzicoCheckout()) {
-  if (!profile?.buyer || !profile.billingAddress || !profile.shippingAddress) {
+  // Snapshot only the approved internal fields. No attempt exists on local failures.
+  let details;
+  try {
+    const { buyer, billingAddress, shippingAddress } = profile;
+    details = JSON.parse(JSON.stringify({ buyer, billingAddress, shippingAddress }));
+    if (!details.buyer || !details.billingAddress || !details.shippingAddress ||
+        typeof provider?.initialize !== 'function') throw failure('IYZICO_INPUT');
+  } catch {
     throw failure('IYZICO_INPUT');
   }
   const attempt = await reservePaymentAttempt(db, { orderId, userId });
-  let result;
   try {
-    const order = await db.order.findUniqueOrThrow({
-      where: { id: attempt.orderId }, select: { package: { select: { title: true } } }
-    });
-    result = await provider.initialize({
-      buyer: profile.buyer, billingAddress: profile.billingAddress, shippingAddress: profile.shippingAddress,
-      title: order.package.title, orderId: attempt.orderId, attemptId: attempt.id,
+    const result = await provider.initialize({
+      ...details, title: attempt.title, orderId: attempt.orderId, attemptId: attempt.id,
       amountKurus: attempt.amountKurus
     });
     await bindCheckoutToken(db, attempt.id, result.token);
+    return { paymentPageUrl: result.paymentPageUrl };
   } catch {
-    // A timeout can hide an accepted payment session. Keep the active lock for reconciliation.
-    // Never propagate the provider payload, buyer data or a token-bearing database error.
+    // After handoff even an apparent input error may hide a live provider session.
+    // Keep INITIALIZING until reconciliation. Never expose provider or database details.
     throw failure('IYZICO_UNAVAILABLE');
   }
-  return { paymentPageUrl: result.paymentPageUrl };
 }

@@ -19,7 +19,7 @@ function digestToken(token) {
 async function lockReservation(tx, orderId, packageId) {
   // The reservation code locks Package before updating Orders for that package.
   const [pack] = await tx.$queryRaw`
-    SELECT id, "businessId", "pickupEnd", status::text AS status
+    SELECT id, title, "businessId", "pickupEnd", status::text AS status
     FROM "Package" WHERE id = ${packageId}::uuid FOR UPDATE
   `;
   const [order] = await tx.$queryRaw`
@@ -56,9 +56,12 @@ export async function reservePaymentAttempt(db, { orderId, userId }) {
       where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true }
     });
     if (active) throw paymentError('CHECKOUT_IN_PROGRESS');
-    return tx.paymentAttempt.create({
+    // Validate local prerequisites under the existing package lock, before INITIALIZING.
+    if (!pack.title?.trim()) throw paymentError('CHECKOUT_UNAVAILABLE');
+    const attempt = await tx.paymentAttempt.create({
       data: { orderId: order.id, amountKurus: order.totalPrice }
     });
+    return { ...attempt, title: pack.title };
   });
 }
 
