@@ -22,7 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PR derlemesi: secret görmez, her zaman debug imzalı APK.
   apk:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -47,23 +49,9 @@ jobs:
       - name: Generate freezed / json_serializable code
         run: dart run build_runner build --delete-conflicting-outputs
 
-      # Mağaza imzası: ANDROID_KEYSTORE_BASE64 ve şifreler GitHub Secrets'ta ise release imzalı
-      # olur. Secret yoksa (PR'lar, fork'lar) build.gradle.kts debug anahtarına düşer.
-      - name: Write signing key
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then echo "İmza anahtarı yok, debug imzasıyla devam."; exit 0; fi
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.keystore
-          printf "storeFile=upload.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
-            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
-
       - name: Build release APK
         env:
-          API_BASE_URL: ${{ inputs.api_base_url || 'https://api.invalid/api/v1' }}
+          API_BASE_URL: https://api.invalid/api/v1
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - uses: actions/upload-artifact@v4
@@ -73,13 +61,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Play Store APK değil AAB kabul ediyor; yalnız elle çalıştırınca (gerçek API adresiyle) üretilir.
-      # Dağıtılacak AAB asla debug imzalı ya da sahte adresle çıkmasın: eksik secret veya https
-      # olmayan adres varsa build durur.
-      - name: Build release AAB
-        if: github.event_name == 'workflow_dispatch'
+
+  # Play Store AAB: yalnız main üzerinde elle çalıştırılır, imza anahtarı korumalı
+  # "release" ortamından gelir. Eksik secret ya da geçersiz API adresi varsa durur.
+  aab:
+    if: github.event_name == workflow_dispatch && github.ref == refs/heads/main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check API address
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
+          ALLOWED_API_HOST: ${{ vars.ALLOWED_API_HOST }}
+        run: node ../.github/scripts/check-api-url.js
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Generate freezed / json_serializable code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Write signing key
+        env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -88,16 +107,20 @@ jobs:
           for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [ -z "${!v}" ]; then echo "::error::$v secret eksik, AAB üretilmedi."; exit 1; fi
           done
-          if [ ! -f android/key.properties ]; then echo "::error::key.properties yazılamadı."; exit 1; fi
-          case "$API_BASE_URL" in
-            https://*.invalid*|https://localhost*|https://127.*) echo "::error::Geçerli bir API adresi değil: $API_BASE_URL"; exit 1 ;;
-            https://?*) ;;
-            *) echo "::error::API adresi https ile başlamalı: $API_BASE_URL"; exit 1 ;;
-          esac
-          flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.keystore
+          printf "storeFile=upload.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+
+      - name: Build release AAB
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f android/app/upload.keystore android/key.properties
 
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
         with:
           name: sonlokma-aab
           path: mobile/build/app/outputs/bundle/release/app-release.aab
