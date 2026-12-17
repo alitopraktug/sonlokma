@@ -99,12 +99,14 @@ void main() {
         .thenThrow(TimeoutException('offline'));
     await mount(tester, api);
     await tester.tap(find.text('Yayından kaldır'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Vazgeç'));
     await tester.pumpAndSettle();
     verifyNever(() => api.delete<void>(item.path));
     await tester.tap(find.text('Yayından kaldır'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Kaldır'));
     await tester.pumpAndSettle();
     verify(() => api.delete<void>(item.path)).called(1);
