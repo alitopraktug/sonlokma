@@ -63,7 +63,7 @@ void main() {
   testWidgets('empty submission does not leave the form', (tester) async {
     await mount(tester, () async => ApplicationStatus.fresh);
     final send = find.text('Başvuruyu gönder');
-    await tester.scrollUntilVisible(send, 130);
+    await tester.scrollUntilVisible(send, 130, scrollable: find.byType(Scrollable).first);
     await tester.tap(send);
     await tester.pumpAndSettle();
     expect(find.text('Mahalle seçin.'), findsOneWidget);
