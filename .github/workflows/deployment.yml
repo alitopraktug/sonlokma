@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'deploy/**'
       - '.env.example'
       - 'docker-compose*.yml'
       - '.github/workflows/deployment.yml'
@@ -19,6 +20,7 @@ jobs:
     timeout-minutes: 20
     env:
       COMPOSE_PROJECT_NAME: sonlokma-ci
+      RUNTIME_DB_PASSWORD: '0123456789abcdef0123456789abcdef'
       POSTGRES_PASSWORD: disposable_ci_password
       DATABASE_URL: postgresql://sonlokma:disposable_ci_password@db:5432/sonlokma
       JWT_SECRET: disposable_ci_jwt_value_only_32_chars
@@ -52,6 +54,43 @@ jobs:
           '
           docker compose exec -T backend node -e "Promise.all(['/health','/docs','/docs/openapi.yaml'].map(async path => { const response = await fetch('http://localhost:3000' + path); if (!response.ok) throw new Error(path); if (!(await response.text()).match(/status|Scalar|openapi: 3/)) throw new Error(path); }))"
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "_prisma_migrations";'
+      - name: Verify runtime identity and append-only audit permissions
+        run: |
+          docker compose exec -T backend node --input-type=module <<'JS'
+          import { PrismaClient } from '@prisma/client';
+          const db = new PrismaClient();
+          const [row] = await db.$queryRaw`SELECT current_user AS name`;
+          if (row.name !== 'sonlokma_runtime') throw Error('Unexpected database identity');
+          await db.$disconnect();
+          JS
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma < deploy/check-role.sql
+      - name: Upgrade a populated pre-audit database
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose exec -T db createdb -U sonlokma upgrade_probe
+          sql() {
+            docker compose exec -T db psql -XAt -v ON_ERROR_STOP=1 -U sonlokma -d upgrade_probe "$@"
+          }
+          for file in backend/prisma/migrations/2026{11,120[1-8]}*/migration.sql; do
+            sql < "$file"
+          done
+          sql -c "INSERT INTO \"User\" (id,name,phone) VALUES (gen_random_uuid(),'upgrade-probe','+12025550124')"
+          for file in backend/prisma/migrations/20261211*/migration.sql; do
+            sql < "$file"
+          done
+          test "$(sql -c "SELECT count(*) FROM \"User\" WHERE name='upgrade-probe'")" = 1
+          test "$(sql -c "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname='AdminBusinessDecision'")" = t
+          test "$(sql -c "SELECT is_nullable FROM information_schema.columns WHERE table_name='Order' AND column_name='originalUnitPrice'")" = YES
+      - name: Check port isolation and graceful backend restart
+        run: |
+          db_id="$(docker compose ps -q db)"
+          test -z "$(docker port "$db_id")"
+          backend_id="$(docker compose ps -q backend)"
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml stop backend
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$backend_id")" = 0
+          docker compose -f docker-compose.yml -f docker-compose.staging.yml start backend
+          timeout 90 bash -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" "$1")" = healthy ]; do sleep 2; done' _ "$backend_id"
       - name: Verify volume after PostgreSQL restart
         run: |
           docker compose exec -T db psql -X -U sonlokma -d sonlokma -v ON_ERROR_STOP=1 -c 'CREATE TABLE deployment_probe (value integer); INSERT INTO deployment_probe VALUES (13);'
@@ -95,6 +134,10 @@ jobs:
           test "$(query sonlokma_restore "SELECT count(*) FROM pg_constraint WHERE conrelid = 'deployment_probe_child'::regclass AND contype = 'f' AND convalidated;")" = 1
           test "$(query sonlokma_restore "INSERT INTO deployment_probe_child (probe, note) VALUES (13, 'sequence-probe') RETURNING id;" | head -n 1)" = 3
           echo "PostgreSQL backup/restore verified: 2 rows, matching migration fingerprints, validated foreign key and next identity 3."
+      - name: Reapply and verify grants after ACL-free restore
+        run: |
+          docker compose exec -T -e RUNTIME_DB_PASSWORD="$RUNTIME_DB_PASSWORD" db psql -X -U sonlokma -d sonlokma_restore < deploy/runtime.sql
+          docker compose exec -T db psql -X -U sonlokma -d sonlokma_restore < deploy/check-role.sql
       - name: Scan the built runtime image with Trivy
         shell: bash
         run: |
