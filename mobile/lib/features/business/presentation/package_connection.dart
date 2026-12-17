@@ -6,12 +6,18 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_error.dart';
 import '../navigation/business_destination.dart';
+import 'managed_package.dart';
+import 'package_detail_screen.dart';
 import 'widgets/business_package_list.dart';
 import 'widgets/business_section.dart';
 
 const _path = '/business/packages';
 
-typedef PackagePage = ({List<BusinessPackageListItem> items, String? next});
+typedef PackagePage = ({
+  List<BusinessPackageListItem> items,
+  List<ManagedPackage> details,
+  String? next,
+});
 
 BusinessPackageListItem readPackage(Map<String, dynamic> row) {
   final photo = Uri.tryParse(row['photoUrl'] as String? ?? '');
@@ -45,6 +51,10 @@ final _pages = FutureProvider.autoDispose.family<PackagePage, String?>((
         .cast<Map<String, dynamic>>()
         .map(readPackage)
         .toList(),
+    details: (page['items'] as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .map(ManagedPackage.new)
+        .toList(),
     next: page['nextCursor'] as String?,
   );
 });
@@ -73,6 +83,16 @@ class _OwnerPackagesState extends ConsumerState<OwnerPackages> {
         BusinessPackageList(
           packages: page.whenData((value) => value.items),
           onRetry: reload,
+          onOpen: (index) async {
+            final details = page.asData?.value.details;
+            if (details == null) return;
+            final changed = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => PackageDetailScreen(package: details[index]),
+              ),
+            );
+            if (mounted && changed == true) reload();
+          },
         ),
         if (next != null && next != cursor)
           BusinessAction(
