@@ -32,16 +32,18 @@ The default Compose configuration supports the local health and documentation ch
 
 Authentication uses phone OTP with JWT access tokens and refresh-token rotation. The backend uses Firebase Cloud Messaging for push notifications when configured.
 
-## Backend release readiness (16 December 2026)
+## Backend release readiness (17 December 2026)
 
 The backend is not yet ready for public production traffic. A passing CI run does not replace live integration checks.
 
 | Release gate | Status and remaining verification |
 | --- | --- |
-| SMS sign-in ([#84](https://github.com/alitopraktug/sonlokma/issues/84)) | Provider-independent delivery and safe OTP reservation handling are merged ([#85](https://github.com/alitopraktug/sonlokma/pull/85)). Production OTP returns 503 until a real provider is selected and configured. Verify delivery on a real phone without logging the code. |
+| SMS sign-in ([#84](https://github.com/alitopraktug/sonlokma/issues/84)) | Provider-independent delivery and safe OTP reservation handling are merged ([#85](https://github.com/alitopraktug/sonlokma/pull/85)). Normal production OTP returns 503 until a real provider is selected and configured. Verify delivery on a real phone without logging the code. |
+| Play review account ([#109](https://github.com/alitopraktug/sonlokma/issues/109)) | Dedicated, opt-in demo OTP is merged ([#112](https://github.com/alitopraktug/sonlokma/pull/112)); no real demo account or live login has been verified. Coordinate the separate Compose layer (#117), isolated CUSTOMER test account and three protected environment settings with deployment owner. |
 | Payments and business onboarding ([#19](https://github.com/alitopraktug/sonlokma/issues/19)) | Checkout initiation, payment callback and business application/package routes are not yet connected on the main branch. Finalize buyer data and neighborhood selection in the shared contract, then test the approved routes against the payment sandbox. |
 | Donations and push delivery ([#18](https://github.com/alitopraktug/sonlokma/issues/18)) | The PostgreSQL callback test in [#93](https://github.com/alitopraktug/sonlokma/pull/93) covers duplicate callbacks, a different user's claim and a single queued donor notification using a test provider. Real payment, actual FCM delivery and account-switch isolation on a device remain unverified. |
 | Staging ([#22](https://github.com/alitopraktug/sonlokma/issues/22)) | A company-approved HTTPS endpoint and configuration are required. Verify migrations, health and API documentation on the internal network, then exercise OTP, catalog, orders, donations, claims and push delivery. |
+| Account deletion and data safety ([#24](https://github.com/alitopraktug/sonlokma/issues/24)) | Main backend CI passed 87/87, including account deletion and session/device races. See the [draft technical data inventory](backend/docs/play-data-inventory.md) for retained records, external recipients and live/device checks pending company approval. |
 | Deployment security ([#24](https://github.com/alitopraktug/sonlokma/issues/24)) | Review the remaining dependency and runtime image scan findings before allowing real traffic; confirm the final merged build and staging checks. |
 
 Keep `SMS_PROVIDER`, provider credentials, `FCM_PROJECT_ID` and Google Application Default Credentials in environment configuration. Never commit credentials or Firebase service-account JSON. The deployment owner supplies the staging endpoint and authorized access; real SMS, payment and push tests must use approved test accounts, not production customer data.
