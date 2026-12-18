@@ -84,6 +84,9 @@ void main() {
     );
     await mount(tester, reads, const DailySummaryScreen());
     await tester.pumpAndSettle();
+    expect(find.textContaining('Geç ödemeler'), findsOneWidget);
+    expect(find.textContaining('teslim edildiği gün'), findsOneWidget);
+    expect(find.text('Kullanılan askı hakkı'), findsOneWidget);
     expect(find.text('İşlem yok'), findsOneWidget);
     expect(find.text('0'), findsNWidgets(4));
     expect(find.text('Ertesi güne devreden askı'), findsOneWidget);
