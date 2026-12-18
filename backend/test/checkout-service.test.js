@@ -128,3 +128,17 @@ test('failed token persistence must not authorize a second provider request', as
   await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_IN_PROGRESS' });
   assert.equal(calls, 1);
 });
+
+test('invalid buyer or address snapshots cannot consume a reservation or contact the provider', async () => {
+  const { db } = fixture();
+  let calls = 0;
+  const provider = { initialize: () => { calls++; } };
+  for (const key of ['buyer', 'billingAddress', 'shippingAddress']) {
+    for (const value of [undefined, null, {}, [], 'text', { address: '   ' }, { toJSON: () => [] }]) {
+      await assert.rejects(startCheckout(db, input, { ...profile, [key]: value }, provider),
+        { code: 'IYZICO_INPUT' });
+    }
+  }
+  assert.equal(calls, 0);
+  assert.equal(await db.paymentAttempt.findFirst(), undefined);
+});
