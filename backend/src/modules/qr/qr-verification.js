@@ -35,7 +35,7 @@ export async function verifyQrTicket(
       WHERE id = ${userId}::uuid
         AND role = 'BUSINESS'
         AND (("phoneVerified" AND "phone" IS NOT NULL)
-          OR (false AND
+          OR (${process.env.APP_ENV === 'demo'} AND
             NULLIF(btrim(to_jsonb(account)->>'loginEmail'), '') IS NOT NULL))
         AND "deletedAt" IS NULL
       FOR SHARE
