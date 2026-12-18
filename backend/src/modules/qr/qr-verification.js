@@ -1,3 +1,4 @@
+import { enqueuePickup as persistPickup } from '../notifications/pickup-notification-store.js';
 import {
   hashToken,
   hashShortCode,
@@ -17,7 +18,7 @@ const invalid = () =>
 export async function verifyQrTicket(
   db,
   { userId, token, shortCode },
-  { secret, clock = Date.now, enqueuePickup } = {}
+  { secret, clock = Date.now, enqueuePickup = persistPickup } = {}
 ) {
   if (typeof secret !== 'string' || secret.length < 32) {
     return qrError(503, 'SERVICE_UNAVAILABLE', 'QR service unavailable.');
@@ -177,18 +178,13 @@ export async function verifyQrTicket(
     });
 
     // Only persist via this transaction. Dispatch belongs to a post-commit worker.
-    if (enqueuePickup) {
-      const recipient = await tx.user.findFirst({
-        where: { id: delivered.userId, deletedAt: null, phoneVerified: true },
-        select: { id: true }
-      });
-      if (recipient) await enqueuePickup(tx, {
-        type: 'ORDER_PICKED_UP',
-        eventId: 'ORDER_PICKED_UP:' + delivered.id,
-        orderId: delivered.id,
-        recipientId: recipient.id
-      });
-    }
+    // The store locks the active, verified recipient and their devices before writing.
+    await enqueuePickup(tx, {
+      type: 'ORDER_PICKED_UP',
+      eventId: 'ORDER_PICKED_UP:' + delivered.id,
+      orderId: delivered.id,
+      recipientId: delivered.userId
+    });
     return { status: 200, body: delivered };
   }, { isolationLevel: 'ReadCommitted' });
 }
