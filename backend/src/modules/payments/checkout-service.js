@@ -12,7 +12,7 @@ function hasFields(value) {
 }
 
 // Internal only. The caller must supply trusted, prevalidated profile data once #49 is agreed.
-export async function startCheckout(db, { orderId, userId }, profile, provider = createIyzicoCheckout()) {
+export async function startCheckout(db, { orderId, userId, paymentMethod }, profile, provider = createIyzicoCheckout()) {
   // Snapshot only the approved internal fields. No attempt exists on local failures.
   let details;
   try {
@@ -23,7 +23,7 @@ export async function startCheckout(db, { orderId, userId }, profile, provider =
   } catch {
     throw failure('IYZICO_INPUT');
   }
-  const attempt = await reservePaymentAttempt(db, { orderId, userId });
+  const attempt = await reservePaymentAttempt(db, { orderId, userId, paymentMethod });
   try {
     const result = await provider.initialize({
       ...details, title: attempt.title, orderId: attempt.orderId, attemptId: attempt.id,

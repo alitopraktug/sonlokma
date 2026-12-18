@@ -36,7 +36,7 @@ function reservationIsUsable(order, pack, now, minimumMs = 0) {
     Math.min(order.reservationExpiresAt.getTime(), pack.pickupEnd.getTime()) - now.getTime() > minimumMs;
 }
 
-export async function reservePaymentAttempt(db, { orderId, userId }) {
+export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod = 'CARD' }) {
   if (!uuid(orderId) || !uuid(userId)) throw paymentError('NOT_FOUND');
   return db.$transaction(async tx => {
     const reference = await tx.order.findFirst({
@@ -45,8 +45,16 @@ export async function reservePaymentAttempt(db, { orderId, userId }) {
     if (!reference) throw paymentError('NOT_FOUND');
     const { order, pack, now } = await lockReservation(tx, orderId, reference.packageId);
     if (order?.userId !== userId) throw paymentError('NOT_FOUND');
+    const demo = process.env.APP_ENV === 'demo';
+    const bank = demo && process.env.DEMO_BANK_TRANSFER_ENABLED === 'true';
+    if ((order.paymentMethod ?? 'CARD') !== paymentMethod ||
+        !(paymentMethod === 'CARD' || (bank && paymentMethod === 'BANK_TRANSFER'))) {
+      throw paymentError('CHECKOUT_UNAVAILABLE');
+    }
+    const identity = [{ phoneVerified: true, phone: { not: null } }];
+    if (demo) identity.push({ loginEmail: { not: '' } });
     const user = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null, phoneVerified: true, phone: { not: null } },
+      where: { id: userId, deletedAt: null, OR: identity },
       select: { id: true }
     });
     if (!user || !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
