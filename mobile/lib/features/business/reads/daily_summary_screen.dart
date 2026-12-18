@@ -52,7 +52,7 @@ class _DailySummaryState extends ConsumerState<DailySummaryScreen> {
             final metrics = {
               'Satılan paket': day.sold,
               'Teslim edilen paket': day.delivered,
-              'Askıdan verilen yemek': day.claimed,
+              'Kullanılan askı hakkı': day.claimed,
               'Ertesi güne devreden askı': day.carriedForward,
             };
             return Column(
@@ -74,7 +74,14 @@ class _DailySummaryState extends ConsumerState<DailySummaryScreen> {
                     ),
                   ),
                 const Text(
-                  'Teslim toplamı satış ve askı teslimlerini birlikte içerir.',
+                  'Satışlar, seçilen gün oluşturulup ödenen satın almalardır. '
+                  'Geç ödemeler geçmiş günlerin toplamını değiştirebilir.',
+                ),
+                const SizedBox(height: AppSizes.space2),
+                const Text(
+                  'Askı hakkı kullanımı satış sayılmaz. Askıdan alınan paket '
+                  'teslim edildiği gün teslim toplamına girer. '
+                  'Bağışlar satış ve teslim toplamlarına girmez.',
                 ),
               ],
             );
