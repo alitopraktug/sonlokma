@@ -1,4 +1,9 @@
-import { URL } from 'node:url';
+import express from 'express';
+import { once } from 'node:events';
+import { createCheckoutRouter } from '../src/modules/payments/checkout-routes.js';
+import { createPaymentCallbackRouter } from '../src/modules/payments/payment-callback-routes.js';
+import { assertPaymentTestDatabase } from './helpers/payment-test-db.js';
+import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -6,22 +11,19 @@ import { PrismaClient } from '@prisma/client';
 import { createOtpService } from '../src/modules/auth/otp-service.js';
 import { reserveOrder } from '../src/modules/orders/order-service.js';
 import { startCheckout } from '../src/modules/payments/checkout-service.js';
-import { processPaymentToken } from '../src/modules/payments/payment-store.js';
 import { issueQrTicket } from '../src/modules/qr/qr-service.js';
 import { verifyQrTicket } from '../src/modules/qr/qr-verification.js';
 
 test('demo OTP to bank payment and pickup with one local device', async t => {
-  const url = new URL(process.env.DATABASE_URL);
-  assert.equal(url.hostname, '127.0.0.1');
-  assert.equal(url.pathname, '/sonlokma_test');
-  assert.equal(process.env.NODE_ENV, 'test');
+  assertPaymentTestDatabase();
   process.env.APP_ENV = 'demo';
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
   const db = new PrismaClient();
   t.after(() => db.$disconnect());
   const secret = randomBytes(32).toString('hex');
-  let code;
-  const service = createOtpService({ db, otpSecret: secret, jwtSecret: randomBytes(32).toString('hex'),
+  let code, customerToken;
+  const jwtSecret = randomBytes(32).toString('hex');
+  const service = createOtpService({ db, otpSecret: secret, jwtSecret,
     sendEmail: async (_, value) => { code = value; } });
   async function login(role) {
     const email = randomUUID() + '@example.invalid';
@@ -29,6 +31,7 @@ test('demo OTP to bank payment and pickup with one local device', async t => {
     const result = await service.verify({ email, code, name: 'Demo', role, kvkkAccepted: true });
     assert.equal(result.status, 200);
     assert.equal(result.body.user.loginEmail, email);
+    if (role === 'CUSTOMER') customerToken = result.body.accessToken;
     return result.body.user.id;
   }
   const userId = await login('CUSTOMER');
@@ -63,11 +66,23 @@ test('demo OTP to bank payment and pickup with one local device', async t => {
       }
     };
     const profile = { buyer: { id: userId }, billingAddress: { address: 'Test' }, shippingAddress: { address: 'Test' } };
-    const start = () => startCheckout(db, { orderId, userId, paymentMethod }, profile, provider);
     await assert.rejects(startCheckout(db, { orderId, userId }, profile, provider), { code: 'CHECKOUT_UNAVAILABLE' });
-    await start();
-    const pay = () => processPaymentToken(db, provider, token);
-    assert.deepEqual(await Promise.all([pay(), pay()]), ['APPLIED', 'APPLIED']);
+    const app = express();
+    const auth = createAccessTokenMiddleware(db, () => jwtSecret);
+    app.use('/orders', createCheckoutRouter(db, auth, async () => profile, provider));
+    app.use('/payments', createPaymentCallbackRouter(db, () => provider));
+    const server = app.listen(0, '127.0.0.1');
+    t.after(() => server.close());
+    await once(server, 'listening');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const response = await fetch(base + '/orders/' + orderId + '/checkout', { method: 'POST',
+      headers: { authorization: 'Bearer ' + customerToken } });
+    assert.equal(response.status, 200);
+    assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PENDING_PAYMENT');
+    const pay = async () => (await fetch(base + '/payments/callback', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'token=' + token
+    })).status;
+    assert.deepEqual(await Promise.all([pay(), pay()]), [200, 200]);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PAID');
     const ticket = await issue();
     assert.equal(ticket.status, 200);
