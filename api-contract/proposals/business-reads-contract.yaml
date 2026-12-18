@@ -36,7 +36,7 @@ paths:
                         packageId: { type: string, format: uuid }
                         quantity: { type: integer, minimum: 1 }
                         type: { type: string, enum: [PURCHASE, CLAIM] }
-                        status: { type: string, enum: [PAID, PICKED_UP] }
+                        status: { type: string, enum: [PAID] }
                         pickupEnd: { type: string, format: date-time }
         '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
         '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
@@ -72,7 +72,13 @@ paths:
       summary: Kapanmış günün paket sayıları
       description: >-
         Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
-        Europe/Istanbul takvim günü [başlangıç, ertesi gün). sold sipariş oluşturma gününe göre ödenmiş PURCHASE adedi, ödeme zamanı değildir. delivered teslim anına göre PURCHASE ve CLAIM toplam adedi. claimed hakka dönüşen askı, carriedForward gün kapanışında alınmamış tüm askılar. İptal ve süresi dolmuş siparişler hariç.
+        Europe/Istanbul takvim günü [00:00, ertesi gün 00:00). Geçersiz, açık veya gelecek gün için 400 VALIDATION_ERROR.
+        sold, Order.createdAt bu güne düşen ve sorgu anında PAID veya PICKED_UP olan PURCHASE miktarları toplamıdır.
+        Ödeme tarihi esas alınmaz. Geç ödeme geçmiş raporu değiştirebilir.
+        delivered, pickedUpAt bu güne düşen PICKED_UP PURCHASE ve CLAIM miktarları toplamıdır.
+        CLAIM satışa girmez. DONATION, iptal ve süresi dolan siparişler iki toplamın da dışındadır.
+        claimed, SuspendedMeal.claimedAt o güne düşen birimlerdir. Fiziksel teslim gerektirmez.
+        carriedForward, createdAt ertesi gece yarısından önce ve claimedAt boş veya ertesi gece yarısı ya da sonrasında olan birimlerdir.
       parameters:
         - { name: date, in: query, required: true, schema: { type: string, format: date } }
       responses:
