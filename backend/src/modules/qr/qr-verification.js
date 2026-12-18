@@ -31,10 +31,12 @@ export async function verifyQrTicket(
 
   return db.$transaction(async tx => {
     const [user] = await tx.$queryRaw`
-      SELECT id FROM "User"
+      SELECT id FROM "User" AS account
       WHERE id = ${userId}::uuid
         AND role = 'BUSINESS'
-        AND "phoneVerified" = true
+        AND (("phoneVerified" AND "phone" IS NOT NULL)
+          OR (false AND
+            NULLIF(btrim(to_jsonb(account)->>'loginEmail'), '') IS NOT NULL))
         AND "deletedAt" IS NULL
       FOR SHARE
     `;
