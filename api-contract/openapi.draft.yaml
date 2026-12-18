@@ -21,16 +21,20 @@ paths:
     post:
       tags: [auth]
       security: []
-      summary: SMS ile 6 haneli kod gönderir (3 dk geçerli, aynı numaraya 60 sn'de bir)
+      summary: Telefon veya e-posta ile 6 haneli kod gönderir (3 dk geçerli, aynı kimliğe 60 sn'de bir)
+      description: E-posta kanalı demo ortamında ayrıca etkinleştirilir; telefon akışı korunur. Tam olarak bir kimlik alanı gönderilir.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [phone]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
       responses:
         '204': { description: Kod gönderildi }
         '400': { $ref: '#/components/responses/Error' }
@@ -48,9 +52,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [phone, code]
+              required: [code]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
                 code: { type: string, pattern: '^[0-9]{6}$', example: '482913' }
                 name: { type: string, example: Ayşe }
                 role: { $ref: '#/components/schemas/Role' }
@@ -417,7 +425,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '403': { description: Telefon doğrulanmamış, $ref: '#/components/responses/Error' }
+        '403': { description: Giriş kimliği doğrulanmamış, $ref: '#/components/responses/Error' }
         '409': { description: CLAIM_LIMIT_REACHED veya NO_SUSPENDED_AVAILABLE, $ref: '#/components/responses/Error' }
 
   # ── QR teslim (Yusuf) ──────────────────────────────────────────────────────
@@ -674,7 +682,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
     QrUnauthorized:
-      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon gerekli."
+      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon veya giriş e-postası gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -724,7 +732,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
-      description: "FORBIDDEN: Aktif, telefonu doğrulanmış ADMIN hesabı gerekli."
+      description: "FORBIDDEN: Aktif, giriş kimliği doğrulanmış ADMIN hesabı gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -775,6 +783,11 @@ components:
         - RATE_LIMITED
 
     Phone: { type: string, description: E.164, pattern: '^\+[1-9][0-9]{7,14}$', example: '+905321234567' }
+    LoginEmail:
+      type: string
+      format: email
+      maxLength: 254
+      description: Normalize edilen (trim ve küçük harf) benzersiz giriş kimliği. Profil e-postası ile otomatik hesap bağlanmaz.
     Role: { type: string, enum: [CUSTOMER, BUSINESS, ADMIN], default: CUSTOMER }
 
     TokenPair:
@@ -786,11 +799,12 @@ components:
 
     User:
       type: object
-      required: [id, phone, phoneVerified, name, role]
+      required: [id, phone, phoneVerified, name, role, loginEmail]
       properties:
         id: { type: string, format: uuid }
-        phone: { $ref: '#/components/schemas/Phone' }
-        phoneVerified: { type: boolean, example: true }
+        phone: { type: string, nullable: true, pattern: '^\+[1-9][0-9]{7,14}$', description: E-posta ile açılan hesapta null olabilir. }
+        phoneVerified: { type: boolean, example: true, description: Yalnız gerçek SMS doğrulaması. }
+        loginEmail: { type: string, format: email, nullable: true, description: OTP ile doğrulanmış giriş e-postası; profil e-postasından bağımsızdır. }
         name: { type: string, example: Ayşe }
         email: { type: string, format: email, nullable: true }
         role: { $ref: '#/components/schemas/Role' }
