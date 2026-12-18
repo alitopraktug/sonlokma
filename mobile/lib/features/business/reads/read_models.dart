@@ -16,12 +16,8 @@ class PickupOrder {
         'CLAIM' => true,
         'PURCHASE' => false,
         _ => throw const FormatException('type'),
-      },
-      delivered = switch (row['status']) {
-        'PICKED_UP' => true,
-        'PAID' => false,
-        _ => throw const FormatException('status'),
       } {
+    if (row['status'] != 'PAID') throw const FormatException('status');
     if (quantity == 0 || id.isEmpty || packageId.isEmpty || !pickupEnd.isUtc) {
       throw const FormatException('order');
     }
@@ -31,7 +27,6 @@ class PickupOrder {
   final int quantity;
   final DateTime pickupEnd;
   final bool claimed;
-  final bool delivered;
 }
 
 typedef PickupPage = ({List<PickupOrder> items, String? next});

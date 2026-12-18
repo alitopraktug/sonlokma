@@ -82,7 +82,7 @@ class _OrderCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              order.delivered ? 'Teslim alındı' : 'Teslim bekliyor',
+              'Teslim bekliyor',
               style: Theme.of(context).textTheme.titleMedium
                   ?.copyWith(color: colors.olive),
             ),
@@ -92,11 +92,10 @@ class _OrderCard extends StatelessWidget {
             Text('Son teslim · ${labels.formatShortDate(end)} $time'),
             Text('Sipariş · ${order.id}'),
             Text('Paket · ${order.packageId}'),
-            if (!order.delivered)
-              BusinessAction(
-                label: 'QR okut',
-                onPressed: () => context.go(BusinessDestination.qr.path),
-              ),
+            BusinessAction(
+              label: 'QR okut',
+              onPressed: () => context.go(BusinessDestination.qr.path),
+            ),
           ],
         ),
       ),

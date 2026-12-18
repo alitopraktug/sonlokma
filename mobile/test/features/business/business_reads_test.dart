@@ -76,7 +76,14 @@ void main() {
       );
       final page = await BusinessReads(api).orders('after');
       expect(page.items.single.claimed, isTrue);
-      expect(page.items.single.delivered, isFalse);
+      expect(
+        () => PickupOrder.fromJson({...row, 'status': 'PICKED_UP'}),
+        throwsFormatException,
+      );
+      expect(
+        () => PickupOrder.fromJson({...row, 'type': 'DONATION'}),
+        throwsFormatException,
+      );
       expect(
         () => PickupOrder.fromJson({...row, 'status': 'PENDING_PAYMENT'}),
         throwsFormatException,
