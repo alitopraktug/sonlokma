@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { demoEmailEnabled } from '../auth/identity-policy.js';
 
 const pickupEvent = z.strictObject({
   type: z.literal('ORDER_PICKED_UP'),
@@ -9,7 +10,7 @@ const pickupEvent = z.strictObject({
 
 // Call only inside the transaction that changes an order to PICKED_UP.
 // No external delivery here: rollback must remove the event with the order update.
-export async function enqueuePickup(tx, event) {
+export async function enqueuePickup(tx, event, { env = process.env } = {}) {
   const { orderId, recipientId } = pickupEvent.parse(event);
   const order = await tx.order.findFirst({
     where: {
@@ -22,7 +23,7 @@ export async function enqueuePickup(tx, event) {
 
   // Use the same user -> device lock order as device registration/account deletion.
   const users = await tx.$queryRaw`SELECT id FROM "User"
-    WHERE id = ${recipientId}::uuid AND "deletedAt" IS NULL AND ("phoneVerified" = true OR "loginEmail" IS NOT NULL)
+    WHERE id = ${recipientId}::uuid AND "deletedAt" IS NULL AND ("phoneVerified" = true OR (${demoEmailEnabled(env)}::boolean AND "loginEmail" IS NOT NULL))
     FOR SHARE`;
   if (!users.length) return 0;
   const devices = await tx.$queryRaw`SELECT id FROM "PushDevice"

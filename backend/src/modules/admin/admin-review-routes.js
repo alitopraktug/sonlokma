@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { createAccessTokenMiddleware } from '../auth/access-token.js';
 import { authErrorHandler } from '../auth/auth-http.js';
+import { demoEmailEnabled } from '../auth/identity-policy.js';
 
 const businessFields = { id: true, name: true, category: true, address: true, status: true };
 const id = z.guid().transform(value => value.toLowerCase());
@@ -19,13 +20,13 @@ function send(response, { status, body }) {
   return response.status(status).json(body);
 }
 
-function withAdmin(db, operation) {
+function withAdmin(db, env, operation) {
   return async (request, response) => {
     const result = await db.$transaction(async tx => {
       const [actor] = await tx.$queryRaw`
         SELECT id FROM "User"
         WHERE id = ${request.user.id}::uuid AND role = 'ADMIN'
-          AND ("phoneVerified" OR "loginEmail" IS NOT NULL) AND "deletedAt" IS NULL
+          AND ("phoneVerified" OR (${demoEmailEnabled(env)}::boolean AND "loginEmail" IS NOT NULL)) AND "deletedAt" IS NULL
         FOR SHARE
       `;
       return actor ? operation(tx, request, actor.id) : forbidden;
@@ -34,12 +35,12 @@ function withAdmin(db, operation) {
   };
 }
 
-export function createAdminRouter(db, getSecret) {
+export function createAdminRouter(db, getSecret, { env = process.env } = {}) {
   const router = express.Router();
-  router.use(createAccessTokenMiddleware(db, getSecret, { unverifiedStatus: 403 }));
+  router.use(createAccessTokenMiddleware(db, getSecret, { unverifiedStatus: 403, env }));
   router.use((request, response, next) => request.user.role === 'ADMIN' ? next() : send(response, forbidden));
 
-  router.get('/pending', withAdmin(db, async (tx, request) => {
+  router.get('/pending', withAdmin(db, env, async (tx, request) => {
     const parsed = query.safeParse(request.query);
     if (!parsed.success) return invalid;
     const { cursor, limit = 20 } = parsed.data;
@@ -54,7 +55,7 @@ export function createAdminRouter(db, getSecret) {
     return { status: 200, body: { items, nextCursor: more ? items.at(-1).id : null } };
   }));
 
-  router.post('/:id/decision', express.json({ limit: '2kb' }), withAdmin(db, async (tx, request, actorId) => {
+  router.post('/:id/decision', express.json({ limit: '2kb' }), withAdmin(db, env, async (tx, request, actorId) => {
     const businessId = id.safeParse(request.params.id);
     const body = choice.safeParse(request.body);
     if (!businessId.success || !body.success) return invalid;

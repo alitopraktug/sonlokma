@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { SignJWT } from 'jose';
 import { lockActiveUser } from '../users/user-lock.js';
+import { hasVerifiedIdentity } from './identity-policy.js';
 
 const refreshLifetime = 30 * 24 * 60 * 60_000;
 const digestOf = token => createHash('sha256').update(token).digest('hex');
@@ -17,14 +18,14 @@ export async function issueTokens(tx, user, jwtSecret, now, expiresAt = new Date
   return { accessToken, refreshToken };
 }
 
-export function createRefreshService({ db, jwtSecret, clock = Date.now }) {
+export function createRefreshService({ db, jwtSecret, clock = Date.now, env = process.env }) {
   return ({ refreshToken }) => db.$transaction(async tx => {
     const digest = digestOf(refreshToken);
     const session = await tx.refreshSession.findUnique({
       where: { digest },
       include: { user: { select: { id: true, role: true, deletedAt: true, phoneVerified: true, loginEmail: true } } }
     });
-    if (!session || session.user.deletedAt || (!session.user.phoneVerified && !session.user.loginEmail)) return null;
+    if (!session || session.user.deletedAt || !hasVerifiedIdentity(session.user, env)) return null;
     // Hesap silme ile yarışmasın: silme bitene kadar bekler, silindiyse token vermez.
     if (!await lockActiveUser(tx, session.user.id)) return null;
 
