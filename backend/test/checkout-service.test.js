@@ -160,3 +160,27 @@ test('bank checkout requires demo, opt-in and the reserved method', async t => {
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
   await start('BANK_TRANSFER');
 });
+
+test('profile email alone cannot authorize a demo checkout', async t => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'demo' };
+  const { db } = fixture();
+  const account = { id: input.userId, deletedAt: null, email: 'profile@example.invalid',
+    loginEmail: null, phone: null, phoneVerified: false };
+  let checked = false;
+  db.user.findFirst = async ({ where }) => {
+    assert.equal(where.id, account.id);
+    assert.equal(where.deletedAt, null);
+    assert.deepEqual(where.OR, [
+      { phoneVerified: true, phone: { not: null } },
+      { loginEmail: { not: '' } }
+    ]);
+    checked = true;
+    return null;
+  };
+  await assert.rejects(startCheckout(db, input, profile, {
+    initialize: () => assert.fail('unverified profile reached provider')
+  }), { code: 'CHECKOUT_UNAVAILABLE' });
+  assert.ok(checked);
+});
