@@ -12,6 +12,7 @@ import { createOrdersRouter } from './modules/orders/order-routes.js';
 import { createSuspendedMealsRouter } from './modules/suspended-meals/suspended-meals-routes.js';
 import { createUsersRouter } from './modules/users/users-routes.js';
 import { createPushDevicesRouter } from './modules/notifications/push-devices-routes.js';
+import { createBusinessPackagesRouter } from './modules/business/package-routes.js';
 import { createAdminRouter } from './modules/admin/admin-review-routes.js';
 
 export const app = express();
@@ -23,6 +24,7 @@ app.use('/api/v1/auth', createRefreshRouter());
 
 export const db = new PrismaClient();
 const authenticate = createAccessTokenMiddleware(db);
+app.use('/api/v1/business', createBusinessPackagesRouter(db, authenticate));
 app.use('/api/v1/admin/businesses', createAdminRouter(db));
 app.use('/api/v1', createQrRouter(db, authenticate));
 app.use('/api/v1', createCatalogRouter(db, authenticate));
