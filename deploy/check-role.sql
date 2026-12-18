@@ -9,7 +9,7 @@ VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-00000000
 SET LOCAL ROLE sonlokma_runtime;
 INSERT INTO "AdminBusinessDecision" ("actorId","businessId","previousStatus","nextStatus")
 VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003','PENDING','APPROVED');
-DO $
+DO $$
 BEGIN
   IF NOT has_table_privilege(current_user, '"PickupNotification"', 'SELECT')
     OR NOT has_table_privilege(current_user, '"PickupNotification"', 'INSERT')
@@ -17,8 +17,8 @@ BEGIN
     OR NOT has_table_privilege(current_user, '"PickupNotification"', 'DELETE') THEN
     RAISE EXCEPTION 'PickupNotification runtime privileges missing';
   END IF;
-END $;
-DO $
+END $$;
+DO $$
 DECLARE stmt text;
 BEGIN
   FOREACH stmt IN ARRAY ARRAY[
