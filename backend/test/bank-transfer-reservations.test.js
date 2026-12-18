@@ -34,7 +34,18 @@ test('demo reservation, payment and expiry preserve inventory in PostgreSQL', { 
   const shortPackageId = randomUUID();
   const now = Date.now();
   const clock = () => now;
-  const enabled = { allowBankTransfer: true };
+  // This test also runs with the checkout adapter from the separate payment PR.
+  // Keep the demo flags scoped to this test and restore them even on failure.
+  const flags = { APP_ENV: 'demo', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  const previous = Object.fromEntries(Object.keys(flags).map(key => [key, process.env[key]]));
+  Object.assign(process.env, flags);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const enabled = { allowBankTransfer: bankTransferEnabled() };
   const phone = '+905' + randomInt(100_000_000, 999_999_999);
   t.after(async () => {
     try {
@@ -76,13 +87,16 @@ test('demo reservation, payment and expiry preserve inventory in PostgreSQL', { 
   assert.equal(card.body.reservationExpiresAt.getTime(), now + 10 * minute);
   const late = await reserveOrder(db, { ...request, idempotencyKey: randomUUID(), type: 'DONATION' }, clock, enabled);
   assert.equal(late.status, 201);
+  assert.equal(late.body.paymentMethod, 'BANK_TRANSFER');
   const capped = await reserveOrder(db, { ...request, packageId: shortPackageId,
     idempotencyKey: randomUUID() }, clock, enabled);
+  assert.equal(capped.body.paymentMethod, 'BANK_TRANSFER');
   assert.equal(capped.body.reservationExpiresAt.getTime(), now + 20 * minute);
   assert.equal((await db.package.findUniqueOrThrow({ where: { id: packageId } })).available, 1);
 
   const setup = async order => {
-    const attempt = await reservePaymentAttempt(db, { orderId: order.id, userId });
+    assert.equal(order.paymentMethod, 'BANK_TRANSFER');
+    const attempt = await reservePaymentAttempt(db, { orderId: order.id, userId, paymentMethod: order.paymentMethod });
     const token = randomUUID();
     await bindCheckoutToken(db, attempt.id, token);
     const result = { status: 'SUCCEEDED', paymentId: randomUUID(), itemTransactions: [{
