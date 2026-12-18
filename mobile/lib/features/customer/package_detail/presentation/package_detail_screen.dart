@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../discover/domain/nearby_package.dart' show BusinessCategoryTr;
+import '../../discover/presentation/widgets/osm_tiles.dart';
 import '../../discover/presentation/widgets/package_image.dart';
 import '../../suspended/presentation/suspended_actions.dart';
 import '../data/package_detail_repository_impl.dart';
@@ -158,14 +159,27 @@ class _Map extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loc = LatLng(p.business.location.lat, p.business.location.lng);
-    // liteMode: statik görüntü, kaydırma yok, liste içinde ucuz.
-    return GoogleMap(
-      liteModeEnabled: true,
-      initialCameraPosition: CameraPosition(target: loc, zoom: 15),
-      markers: {Marker(markerId: const MarkerId('b'), position: loc)},
-      zoomControlsEnabled: false,
-      mapToolbarEnabled: true, // Android: "yol tarifi" düğmesi
+    final loc = toLatLng(p.business.location);
+    // Statik görünüm: kaydırma/yakınlaştırma kapalı, sayfa kaydırmasıyla çakışmaz.
+    return FlutterMap(
+      options: MapOptions(
+        initialCenter: loc,
+        initialZoom: 15,
+        interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+      ),
+      children: [
+        osmTileLayer(),
+        MarkerLayer(markers: [
+          Marker(
+            point: loc,
+            width: 40,
+            height: 40,
+            alignment: Alignment.topCenter,
+            child: MapPin(color: categoryColor(p.business.category)),
+          ),
+        ]),
+        osmAttribution,
+      ],
     );
   }
 }
