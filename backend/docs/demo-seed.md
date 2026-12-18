@@ -18,6 +18,10 @@ Do not share inbox addresses or OTPs in a repository, group chat or logs.
 The command makes three fictitious neighborhoods, approved businesses, today's packages
 and one synthetic prepaid suspended meal per business. No payment provider is contacted.
 The donor is an anonymized synthetic account and never signs in.
+The interactive BUSINESS account owns the bakery only, so it can create and manage packages.
+The market and cafe each have a distinct non-login synthetic owner and remain discoverable;
+use the bakery for business-side demo flows (including QR). Reruns repair only the known old
+fixture owner assignment and preserve packages, claims and stock.
 Dates use Istanbul's current day; new packages are available until midnight
 (at least one hour when seeded close to midnight). Same-day reruns preserve existing stock,
 claims and edits; a new day creates new daily packages, and historical donated rights remain.

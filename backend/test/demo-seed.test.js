@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { Buffer } from 'node:buffer';
+import { once } from 'node:events';
+import express from 'express';
+import { SignJWT } from 'jose';
+import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
+import { createBusinessPackagesRouter } from '../src/modules/business/package-routes.js';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { applyDemoFixtures, readDemoSeedConfig, seedDemo } from '../src/demo/demo-seed.js';
@@ -51,9 +57,24 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
         assert.deepEqual(users.map(user => user.role).sort(), ['ADMIN', 'BUSINESS', 'CUSTOMER']);
         assert.ok(users.every(user => user.phone === null && !user.phoneVerified && !user.deletedAt));
         const owner = users.find(user => user.role === 'BUSINESS');
-        const businesses = await tx.business.findMany({ where: { ownerId: owner.id } });
+        const businesses = await tx.business.findMany({
+          where: { neighborhood: { district: 'Demo İlçe', city: 'İstanbul',
+            name: { in: ['Demo Mahalle A', 'Demo Mahalle B', 'Demo Mahalle C'] } } },
+          include: { owner: true }
+        });
         assert.equal(businesses.length, 3);
         assert.ok(businesses.every(business => business.status === 'APPROVED'));
+        assert.equal(new Set(businesses.map(business => business.ownerId)).size, 3);
+        const bakery = businesses.find(business => business.category === 'BAKERY');
+        assert.equal(bakery.ownerId, owner.id);
+        assert.equal(await tx.business.count({ where: { ownerId: owner.id, status: 'APPROVED' } }), 1);
+        for (const business of businesses.filter(business => business.id !== bakery.id)) {
+          assert.equal(business.owner.role, 'BUSINESS');
+          assert.ok(business.owner.deletedAt);
+          assert.equal(business.owner.phone, null);
+          assert.equal(business.owner.loginEmail, null);
+          assert.equal(business.owner.phoneVerified, false);
+        }
         const ids = businesses.map(business => business.id);
         const where = { businessId: { in: ids } };
         const packs = await tx.package.findMany({ where });
@@ -64,10 +85,49 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
           donationOrder: { type: 'DONATION', status: 'PAID' } } }), 3);
         await tx.package.update({ where: { id: packs[0].id }, data: { available: 6 } });
 
+        // Exercise the real business HTTP router and its PostgreSQL owner check
+        // inside the same rollback-only fixture transaction.
+        const env = { APP_ENV: 'demo' };
+        const secret = randomBytes(32).toString('hex');
+        const app = express();
+        const adapter = { business: tx.business, package: tx.package,
+          $transaction: action => action(tx) };
+        app.use('/business', createBusinessPackagesRouter(adapter,
+          createAccessTokenMiddleware(tx, () => secret, { env }), () => now.getTime(), { env }));
+        const server = app.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(owner.id)
+          .setIssuer('sonlokma').setAudience('sonlokma-api').setExpirationTime('5m').sign(Buffer.from(secret));
+        try {
+          const response = await fetch('http://127.0.0.1:' + server.address().port + '/business/packages', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ title: 'Demo yeni paket', category: 'BAKERY', quantity: 2,
+              originalPrice: 12000, price: 4000, pickupStart: now.toISOString(),
+              pickupEnd: new Date(now.getTime() + 3600_000).toISOString() })
+          });
+          assert.equal(response.status, 201);
+          assert.equal((await response.json()).business.id, bakery.id);
+        } finally {
+          server.closeAllConnections();
+          await new Promise(resolve => server.close(resolve));
+        }
+
+        // Reproduce the old seed's ownership assignment, then repair it without resetting stock.
+        await tx.business.updateMany({ where: { id: { in: ids } }, data: { ownerId: owner.id } });
         await applyDemoFixtures(tx, emails, new Date(now.getTime() + 60_000), key);
-        assert.equal(await tx.package.count({ where }), 3);
+        const restored = await tx.business.findMany({ where: { id: { in: ids } } });
+        for (const business of businesses) {
+          assert.equal(restored.find(row => row.id === business.id).ownerId, business.ownerId);
+        }
+        assert.equal(await tx.package.count({ where }), 4);
         assert.equal(await tx.suspendedMeal.count({ where }), 3);
-        assert.equal(await tx.business.count({ where: { ownerId: owner.id } }), 3);
+        assert.equal(await tx.business.count({ where: { ownerId: owner.id } }), 1);
+        await applyDemoFixtures(tx, emails, new Date(now.getTime() + 120_000), key);
+        const rerun = await tx.business.findMany({ where: { id: { in: ids } } });
+        for (const business of businesses) {
+          assert.equal(rerun.find(row => row.id === business.id).ownerId, business.ownerId);
+        }
+        assert.equal(await tx.package.count({ where }), 4);
         assert.equal(await tx.user.count({ where: { loginEmail: { in: Object.values(emails) } } }), 3);
         assert.equal((await tx.package.findUniqueOrThrow({ where: { id: packs[0].id } })).available, 6);
         throw rollback;

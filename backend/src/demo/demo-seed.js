@@ -63,6 +63,20 @@ const samples = [
     title: 'Demo Kafe Paketi', hints: ['Kek', 'Poğaça'], allergens: ['GLUTEN', 'EGGS'], lat: 41.03, lng: 29.04 }
 ];
 
+// The interactive BUSINESS account must own exactly one approved business.
+async function fixtureOwner(tx, id, sample, businessAccount, now) {
+  if (sample.key === 'bakery') return businessAccount;
+  const ownerId = id('synthetic-owner:' + sample.key);
+  const owner = await tx.user.upsert({
+    where: { id: ownerId }, update: {},
+    create: { id: ownerId, role: 'BUSINESS', deletedAt: now }
+  });
+  // These catalogue-only fixture owners cannot log in; no fake verified identity.
+  if (owner.role !== 'BUSINESS' || !owner.deletedAt || owner.phone || owner.loginEmail ||
+      owner.email || owner.phoneVerified) throw new Error('Synthetic owner conflict.');
+  return ownerId;
+}
+
 // Only called from the guarded entry point or rollback-only integration test.
 export async function applyDemoFixtures(tx, emails, now, namespace = 'sonlokma-demo-v1') {
   const id = name => fixtureId(namespace, name);
@@ -80,6 +94,7 @@ export async function applyDemoFixtures(tx, emails, now, namespace = 'sonlokma-d
   for (const sample of samples) {
     const neighborhoodId = id('neighborhood:' + sample.key);
     const businessId = id('business:' + sample.key);
+    const ownerId = await fixtureOwner(tx, id, sample, accounts.BUSINESS, now);
     const packageId = id('package:' + sample.key + ':' + day);
     const donationId = id('donation:' + sample.key + ':' + day);
     const coords = { lat: sample.lat, lng: sample.lng };
@@ -89,12 +104,23 @@ export async function applyDemoFixtures(tx, emails, now, namespace = 'sonlokma-d
         city: 'İstanbul', ...coords },
       update: {}
     });
-    await tx.business.upsert({
+    const business = await tx.business.upsert({
       where: { id: businessId },
-      create: { id: businessId, ownerId: accounts.BUSINESS, neighborhoodId, name: sample.name,
+      create: { id: businessId, ownerId, neighborhoodId, name: sample.name,
         category: sample.category, address: 'Örnek adres (gerçek işletme değil)', status: 'APPROVED', ...coords },
       update: {}
     });
+    if (business.ownerId !== ownerId) {
+      // Repair only the known legacy seed relationship. Do not take over an unrelated owner
+      // or rewrite a fixture that was moved to a different neighborhood.
+      if (ownerId === accounts.BUSINESS || business.ownerId !== accounts.BUSINESS ||
+          business.neighborhoodId !== neighborhoodId) throw new Error('Demo business owner conflict.');
+      const changed = await tx.business.updateMany({
+        where: { id: businessId, ownerId: accounts.BUSINESS, neighborhoodId },
+        data: { ownerId }
+      });
+      if (changed.count !== 1) throw new Error('Demo ownership changed concurrently.');
+    }
     // Daily IDs and a single transaction make seed idempotent without resetting inventory.
     if (await tx.package.findUnique({ where: { id: packageId }, select: { id: true } })) continue;
     const price = 7500;
