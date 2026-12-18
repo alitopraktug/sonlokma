@@ -1,6 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
+import { demoEmailEnabled, verifiedIdentityFilter } from '../auth/identity-policy.js';
 import { pageLimit } from '../page-cursor.js';
 
 const id = z.guid().transform(value => value.toLowerCase());
@@ -26,8 +27,8 @@ const businessFields = {
   _count: { select: { suspendedMeals: { where: { status: 'AVAILABLE' } } } }
 };
 const include = { business: { select: businessFields } };
-const approvedOwner = ownerId => ({
-  ownerId, status: 'APPROVED', owner: { deletedAt: null, role: 'BUSINESS', OR: [{ phoneVerified: true }, { loginEmail: { not: null } }] }
+const approvedOwner = (ownerId, env) => ({
+  ownerId, status: 'APPROVED', owner: { deletedAt: null, role: 'BUSINESS', ...verifiedIdentityFilter(env) }
 });
 const invalid = { code: 'VALIDATION_ERROR', message: 'Paket bilgilerini kontrol edin.' };
 const forbidden = { code: 'FORBIDDEN', message: 'Onaylı işletme hesabı gerekiyor.' };
@@ -39,7 +40,7 @@ function detail(row, now) {
     address, business, distanceMeters: null, suspendedAvailable: _count.suspendedMeals };
 }
 
-export function createBusinessPackagesRouter(db, authenticate, clock = Date.now) {
+export function createBusinessPackagesRouter(db, authenticate, clock = Date.now, { env = process.env } = {}) {
   const router = express.Router();
   const businessOnly = (req, res, next) => req.user.role === 'BUSINESS'
     ? next()
@@ -50,7 +51,7 @@ export function createBusinessPackagesRouter(db, authenticate, clock = Date.now)
     const parsed = listQuery.safeParse(req.query);
     if (!parsed.success) return res.status(400).json(invalid);
     const { cursor, limit } = parsed.data;
-    const business = approvedOwner(req.user.id);
+    const business = approvedOwner(req.user.id, env);
     if (!await db.business.findFirst({ where: business, select: { id: true } })) {
       return res.status(403).json(forbidden);
     }
@@ -73,7 +74,7 @@ export function createBusinessPackagesRouter(db, authenticate, clock = Date.now)
       const businesses = await tx.$queryRaw`
         SELECT b.id FROM "Business" b JOIN "User" u ON u.id = b."ownerId"
         WHERE u.id = ${req.user.id}::uuid AND u.role = 'BUSINESS'
-          AND (u."phoneVerified" OR u."loginEmail" IS NOT NULL) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
+          AND (u."phoneVerified" OR (${demoEmailEnabled(env)}::boolean AND u."loginEmail" IS NOT NULL)) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
         LIMIT 2 FOR SHARE OF b, u
       `;
       if (businesses.length !== 1) return null;
@@ -96,7 +97,7 @@ export function createBusinessPackagesRouter(db, authenticate, clock = Date.now)
         FROM "Package" p JOIN "Business" b ON b.id = p."businessId"
         JOIN "User" u ON u.id = b."ownerId"
         WHERE p.id = ${packageId}::uuid AND u.id = ${req.user.id}::uuid AND u.role = 'BUSINESS'
-          AND (u."phoneVerified" OR u."loginEmail" IS NOT NULL) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
+          AND (u."phoneVerified" OR (${demoEmailEnabled(env)}::boolean AND u."loginEmail" IS NOT NULL)) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
         FOR UPDATE OF p FOR SHARE OF b, u
       `;
       if (!pack) return { status: 404, body: notFound };

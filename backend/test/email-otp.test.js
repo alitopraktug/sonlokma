@@ -11,6 +11,11 @@ import { createRefreshService } from '../src/modules/auth/session-service.js';
 import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
 import { createUsersRouter } from '../src/modules/users/users-routes.js';
 import { createOrdersRouter } from '../src/modules/orders/order-routes.js';
+import { hasVerifiedIdentity, verifiedIdentityFilter } from '../src/modules/auth/identity-policy.js';
+import { createBusinessPackagesRouter } from '../src/modules/business/package-routes.js';
+import { createAdminRouter } from '../src/modules/admin/admin-review-routes.js';
+import { SignJWT } from 'jose';
+import { Buffer } from 'node:buffer';
 
 const smtp = { APP_ENV: 'demo', NODE_ENV: 'production', EMAIL_OTP_PROVIDER: 'smtp',
   SMTP_HOST: 'smtp.example.invalid', SMTP_PORT: '587', SMTP_USER: 'demo',
@@ -43,6 +48,17 @@ test('email OTP requires explicit demo config and verified TLS', async () => {
     error => error.kind === 'UNKNOWN' && !error.message.includes('private'));
 });
 
+test('email identity is authorized only in explicit demo mode', () => {
+  const emailOnly = { phoneVerified: false, loginEmail: 'a@example.invalid' };
+  assert.equal(hasVerifiedIdentity(emailOnly, {}), false);
+  assert.equal(hasVerifiedIdentity(emailOnly, { APP_ENV: 'production' }), false);
+  assert.equal(hasVerifiedIdentity(emailOnly, { APP_ENV: 'demo' }), true);
+  assert.equal(hasVerifiedIdentity({ phoneVerified: true }, {}), true);
+  assert.deepEqual(verifiedIdentityFilter({}), { phoneVerified: true });
+  assert.deepEqual(verifiedIdentityFilter({ APP_ENV: 'demo' }),
+    { OR: [{ phoneVerified: true }, { loginEmail: { not: null } }] });
+});
+
 const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
 
 test('email OTP is normalized, isolated from profile email and can reserve an order',
@@ -57,9 +73,12 @@ test('email OTP is normalized, isolated from profile email and can reserve an or
     const service = createOtpService({ db, otpSecret, jwtSecret, clock: () => now,
       sendEmail: (recipient, code) => messages.push({ recipient, code }) });
     const app = express();
-    const authenticate = createAccessTokenMiddleware(db, () => jwtSecret);
+    const demo = { APP_ENV: 'demo' };
+    const live = { APP_ENV: 'production' };
+    const authenticate = createAccessTokenMiddleware(db, () => jwtSecret, { env: demo });
     app.use('/otp', createOtpRouter(service));
     app.use('/me', createUsersRouter(db, authenticate));
+    app.use('/live-me', createUsersRouter(db, createAccessTokenMiddleware(db, () => jwtSecret, { env: live })));
     app.use('/orders', createOrdersRouter(db, authenticate, () => now));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -108,7 +127,10 @@ test('email OTP is normalized, isolated from profile email and can reserve an or
     assert.equal(await db.user.count({ where: { loginEmail: email } }), 1);
     assert.equal((await request('/me', null, 'GET', result.accessToken)).status, 200);
     assert.equal((await request('/me', { loginEmail: 'other@example.invalid' }, 'PATCH', result.accessToken)).status, 400);
-    const refreshed = await createRefreshService({ db, jwtSecret, clock: () => now })({ refreshToken: result.refreshToken });
+    assert.equal((await request('/live-me', null, 'GET', result.accessToken)).status, 401);
+    const liveRefresh = createRefreshService({ db, jwtSecret, clock: () => now, env: live });
+    assert.equal(await liveRefresh({ refreshToken: result.refreshToken }), null);
+    const refreshed = await createRefreshService({ db, jwtSecret, clock: () => now, env: demo })({ refreshToken: result.refreshToken });
     assert.ok(refreshed);
     await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Test', district: 'Test', city: randomUUID(), lat: 37, lng: 35 } });
     await db.business.create({ data: { id: businessId, ownerId: profileId, neighborhoodId, name: 'Test', category: 'MARKET',
@@ -128,3 +150,56 @@ test('email OTP is normalized, isolated from profile email and can reserve an or
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: userId } })).loginEmail, null);
     assert.equal((await request('/me', null, 'GET', existing.accessToken)).status, 401);
   });
+
+test('business and admin reject email-only identities outside demo (PostgreSQL)', { skip: !integration }, async t => {
+  const db = new PrismaClient();
+  const [ownerId, adminId, verifiedId, neighborhoodId, businessId] = Array.from({ length: 5 }, () => randomUUID());
+  const secret = randomBytes(32).toString('hex');
+  const now = Date.now();
+  const demo = { APP_ENV: 'demo' }, live = { APP_ENV: 'production' };
+  const app = express();
+  const auth = env => createAccessTokenMiddleware(db, () => secret, { env });
+  // Use demo authentication for the live business router to exercise its own database guard.
+  app.use('/live-business', createBusinessPackagesRouter(db, auth(demo), () => now, { env: live }));
+  app.use('/demo-business', createBusinessPackagesRouter(db, auth(demo), () => now, { env: demo }));
+  app.use('/live-admin', createAdminRouter(db, () => secret, { env: live }));
+  app.use('/demo-admin', createAdminRouter(db, () => secret, { env: demo }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    try {
+      await db.package.deleteMany({ where: { businessId } });
+      await db.business.deleteMany({ where: { id: businessId } });
+      await db.neighborhood.deleteMany({ where: { id: neighborhoodId } });
+      await db.user.deleteMany({ where: { id: { in: [ownerId, adminId, verifiedId] } } });
+    } finally { await db.$disconnect(); }
+  });
+  await db.user.createMany({ data: [
+    { id: ownerId, role: 'BUSINESS', loginEmail: ownerId + '@example.invalid' },
+    { id: adminId, role: 'ADMIN', loginEmail: adminId + '@example.invalid' },
+    { id: verifiedId, role: 'ADMIN', phone: '+905' + randomInt(100_000_000, 999_999_999), phoneVerified: true }
+  ] });
+  await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Test', district: 'Test',
+    city: randomUUID(), lat: 37, lng: 35 } });
+  await db.business.create({ data: { id: businessId, ownerId, neighborhoodId, name: 'Test Bakery',
+    category: 'BAKERY', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+  const request = async (path, id, body) => {
+    const token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject(id)
+      .setIssuer('sonlokma').setAudience('sonlokma-api').setExpirationTime('5m').sign(Buffer.from(secret));
+    return fetch('http://127.0.0.1:' + server.address().port + path, {
+      method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      ...(body && { body: JSON.stringify(body) })
+    });
+  };
+  const pack = { title: 'Test pack', category: 'BAKERY', originalPrice: 2000, price: 1000,
+    quantity: 2, pickupStart: new Date(now).toISOString(), pickupEnd: new Date(now + 3600_000).toISOString() };
+  assert.equal((await request('/live-business/packages', ownerId)).status, 403);
+  assert.equal((await request('/live-business/packages', ownerId, pack)).status, 403);
+  assert.equal((await request('/demo-business/packages', ownerId, pack)).status, 201);
+  assert.equal((await request('/demo-business/packages', ownerId)).status, 200);
+  assert.equal((await request('/live-admin/pending', adminId)).status, 403);
+  assert.equal((await request('/demo-admin/pending', adminId)).status, 200);
+  assert.equal((await request('/live-admin/pending', verifiedId)).status, 200);
+});

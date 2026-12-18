@@ -64,7 +64,11 @@ test('pickup outbox is transactional, deduplicated and isolated across device ac
       assert.equal(await enqueuePickup(tx, eventFor(orderId, otherId)), 0);
       await tx.user.update({ where: { id: buyerId }, data: { phoneVerified: false } });
       assert.equal(await enqueuePickup(tx, event), 0);
-      await tx.user.update({ where: { id: buyerId }, data: { phoneVerified: true } });
+      await tx.user.update({ where: { id: buyerId }, data: { loginEmail: buyerId + '@example.invalid' } });
+      assert.equal(await enqueuePickup(tx, event, { env: { APP_ENV: 'production' } }), 0);
+      assert.equal(await enqueuePickup(tx, event, { env: { APP_ENV: 'demo' } }), 2);
+      await tx.pickupNotification.deleteMany({ where: { orderId } });
+      await tx.user.update({ where: { id: buyerId }, data: { phoneVerified: true, loginEmail: null } });
       assert.equal(await enqueuePickup(tx, event), 2);
       assert.equal(await enqueuePickup(tx, event), 0);
       assert.deepEqual(new Set((await pending()).map(job => job.device.token)), new Set([token, secondToken]));
