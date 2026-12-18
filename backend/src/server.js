@@ -5,6 +5,8 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { app, db } from './app.js';
 import { startClaimNotificationWorker } from './modules/notifications/claim-notification-worker.js';
 
+import { startReservationExpiryWorker } from './modules/orders/reservation-expiry.js';
+
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT must be an integer between 1 and 65535.');
@@ -21,6 +23,7 @@ try {
   process.exit(1);
 }
 
+const stopExpiry = process.env.APP_ENV === 'demo' ? startReservationExpiryWorker(db) : undefined;
 const projectId = process.env.FCM_PROJECT_ID?.trim();
 let stopNotifications;
 if (projectId) {
@@ -43,7 +46,8 @@ async function shutdown() {
       new Promise((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
       }),
-      stopNotifications?.()
+      stopNotifications?.(),
+      stopExpiry?.()
     ]);
     await db.$disconnect();
     clearTimeout(timeout);
