@@ -5,7 +5,10 @@ import { startCheckout } from '../src/modules/payments/checkout-service.js';
 import { processPaymentToken } from '../src/modules/payments/payment-store.js';
 
 const input = { userId: randomUUID(), orderId: randomUUID(), amountKurus: 1 };
-const profile = { buyer: {}, billingAddress: {}, shippingAddress: {}, amountKurus: 2 };
+const profile = {
+  buyer: { id: input.userId }, billingAddress: { address: 'Test' },
+  shippingAddress: { address: 'Test' }, amountKurus: 2
+};
 function fixture() {
   const now = new Date();
   const end = new Date(+now + 300000);

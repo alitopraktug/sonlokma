@@ -5,6 +5,12 @@ function failure(code) {
   return Object.assign(new Error(code), { code });
 }
 
+// Structural guard only. The buyer contract still requires provider approval.
+function hasFields(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value).some(field => typeof field === 'string' && field.trim().length > 0);
+}
+
 // Internal only. The caller must supply trusted, prevalidated profile data once #49 is agreed.
 export async function startCheckout(db, { orderId, userId }, profile, provider = createIyzicoCheckout()) {
   // Snapshot only the approved internal fields. No attempt exists on local failures.
@@ -12,7 +18,7 @@ export async function startCheckout(db, { orderId, userId }, profile, provider =
   try {
     const { buyer, billingAddress, shippingAddress } = profile;
     details = JSON.parse(JSON.stringify({ buyer, billingAddress, shippingAddress }));
-    if (!details.buyer || !details.billingAddress || !details.shippingAddress ||
+    if (!Object.values(details).every(hasFields) || Object.keys(details).length !== 3 ||
         typeof provider?.initialize !== 'function') throw failure('IYZICO_INPUT');
   } catch {
     throw failure('IYZICO_INPUT');
