@@ -37,6 +37,28 @@ void main() {
     expect(item.priceError('0,001', '1'), isNotNull);
   });
 
+  test('rejects stock below reservations before sending PATCH', () async {
+    final api = _Api();
+    await expectLater(
+      item.update(
+        api,
+        name: item.title,
+        normal: '15',
+        sale: '10,01',
+        units: '4',
+        acceptsDonations: false,
+        kind: item.category,
+        selected: item.allergens,
+        content: item.hints,
+        image: '',
+        from: item.start,
+        until: item.end,
+      ),
+      throwsFormatException,
+    );
+    verifyZeroInteractions(api);
+  });
+
   test('PATCH sends the complete editable input without ownership or computed stock', () async {
     final api = _Api();
     when(
