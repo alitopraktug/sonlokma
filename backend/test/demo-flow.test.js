@@ -1,3 +1,4 @@
+import { URL } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -62,7 +63,9 @@ test('demo OTP to bank payment and pickup with one local device', async t => {
       }
     };
     const profile = { buyer: { id: userId }, billingAddress: { address: 'Test' }, shippingAddress: { address: 'Test' } };
-    await startCheckout(db, { orderId, userId, paymentMethod }, profile, provider);
+    const start = () => startCheckout(db, { orderId, userId, paymentMethod }, profile, provider);
+    await assert.rejects(startCheckout(db, { orderId, userId }, profile, provider), { code: 'CHECKOUT_UNAVAILABLE' });
+    await start();
     const pay = () => processPaymentToken(db, provider, token);
     assert.deepEqual(await Promise.all([pay(), pay()]), ['APPLIED', 'APPLIED']);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PAID');
