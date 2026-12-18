@@ -1,26 +1,19 @@
-// Play Store AAB'ye gömülecek API adresini doğrular. Gerçek bir URL ayrıştırıcısı kullanır:
-// yalnız https, alan adı (IP/localhost değil), kullanıcı bilgisi/sorgu/fragment/port yok,
-// yol /api/v1 ve host, onaylı şirket hostuna (ALLOWED_API_HOST) birebir eşit. İzinli host
-// tanımlı değilse adres reddedilir.
-const net = require('net');
+// Play Store AAB'ye gömülecek API adresini doğrular. Flutter'a ham metin geçtiği için ham metin
+// kontrol edilir: URL ayrıştırıcısı "https:/host" veya "/a/../api/v1" gibi girişleri sessizce
+// düzeltir. Kabul edilen tek biçim: https://<ALLOWED_API_HOST>/api/v1 (sonda tek / olabilir).
+// İzinli host tanımlı değilse ya da gerçek bir alan adı değilse adres reddedilir.
+const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/;
+const RESERVED = /\.(?:localhost|local|test|invalid|example)$/;
 
 function check(raw, allowedHost) {
-  if (!allowedHost) return 'ALLOWED_API_HOST tanımlı değil';
-  if (/[\s?#@]/.test(raw)) return 'boşluk, sorgu, fragment veya kullanıcı bilgisi içermemeli';
-  let u;
-  try { u = new URL(raw); } catch { return 'geçerli bir URL değil'; }
-  if (u.protocol !== 'https:') return 'https ile başlamalı';
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  if (!host) return 'host yok';
-  if (host.endsWith('.')) return 'host nokta ile bitmemeli';
-  if (net.isIP(host)) return 'IP adresi kabul edilmez, alan adı kullanın';
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.invalid') || !host.includes('.')) {
-    return 'gerçek bir alan adı değil';
+  const allowed = (allowedHost || '').trim().toLowerCase();
+  if (!allowed) return 'ALLOWED_API_HOST tanımlı değil';
+  if (!DOMAIN.test(allowed) || RESERVED.test(allowed)) {
+    return 'ALLOWED_API_HOST gerçek bir alan adı olmalı (IP, port veya localhost değil)';
   }
-  if (u.username || u.password) return 'kullanıcı bilgisi içermemeli';
-  if (u.port) return 'özel port kullanılmamalı';
-  if (u.pathname.replace(/\/$/, '') !== '/api/v1') return 'yol /api/v1 olmalı';
-  if (host !== allowedHost.trim().toLowerCase()) return `host ${allowedHost} olmalı`;
+  const match = /^https:\/\/([^/]+)\/api\/v1\/?$/.exec(raw);
+  if (!match) return 'biçim tam olarak https://HOST/api/v1 olmalı';
+  if (match[1].toLowerCase() !== allowed) return `host ${allowed} olmalı, port içermemeli`;
   return null;
 }
 
