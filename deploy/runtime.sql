@@ -19,7 +19,7 @@ GRANT USAGE ON SCHEMA public TO sonlokma_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM sonlokma_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   "User", "Business", "Package", "Order", "SuspendedMeal", "OtpChallenge",
-  "RefreshSession", "PushDevice", "ClaimNotification", "PaymentAttempt",
+  "RefreshSession", "PushDevice", "ClaimNotification", "PickupNotification", "PaymentAttempt",
   "PaymentItem", "PaymentReversal", "QrTicket", "QrVerificationLimit"
   TO sonlokma_runtime;
 GRANT SELECT ON "Neighborhood" TO sonlokma_runtime;
