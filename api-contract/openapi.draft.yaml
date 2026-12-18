@@ -340,6 +340,11 @@ paths:
       responses:
         '200': { description: İşlendi }
         '400': { $ref: '#/components/responses/Error' }
+        '503':
+          description: Ödeme sonucu bekleniyor veya sağlayıcı doğrulaması geçici olarak yapılamıyor (SERVICE_UNAVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Askıda yemek ve bağış (Siret kayıt + Yusuf ödeme) ──────────────────────
   /donations:
