@@ -85,7 +85,7 @@ Future<void> _loginAndOpenPackage(WidgetTester t, FakeBackend api) async {
   when(() => auth.restoreSession()).thenAnswer((_) async => null);
   when(() => auth.sendOtp(any())).thenAnswer((_) async {});
   when(() => auth.verifyOtp(
-        phone: any(named: 'phone'),
+        identity: any(named: 'identity'),
         code: any(named: 'code'),
         name: any(named: 'name'),
         kvkkAccepted: any(named: 'kvkkAccepted'),
@@ -112,7 +112,7 @@ Future<void> _loginAndOpenPackage(WidgetTester t, FakeBackend api) async {
   ));
   await _pumpUntil(t, find.byKey(const Key('phone_input')));
   await t.enterText(find.byKey(const Key('phone_input')), '0532 123 45 67');
-  await t.tap(find.byKey(const Key('phone_submit')));
+  await t.tap(find.byKey(const Key('login_submit')));
   await _pumpUntil(t, find.byKey(const Key('otp_input')));
   await t.pump(const Duration(milliseconds: 400));
   await t.enterText(find.byKey(const Key('otp_input')), '123456');
