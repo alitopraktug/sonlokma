@@ -11,6 +11,14 @@ test('invalid dates and subjects cannot reach the query', async () => {
   await assert.rejects(dailySummary(db, 'bad', '2026-02-28'), { name: 'ZodError' });
 });
 
+test('closed-day validation distinguishes time errors from missing ownership', async () => {
+  const owner = randomUUID();
+  const db = rows => ({ $queryRaw: async () => rows });
+  assert.equal(await dailySummary(db([]), owner, '2025-06-01'), null);
+  await assert.rejects(dailySummary(db([{ notClosed: true }]), owner, '2025-06-01'),
+    { status: 400, code: 'VALIDATION_ERROR' });
+});
+
 const enabled = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
 test('Istanbul midnight, units, claims, owner isolation and historical carry', { skip: !enabled }, async t => {
   const url = new URL(process.env.DATABASE_URL);
@@ -57,7 +65,22 @@ test('Istanbul midnight, units, claims, owner isolation and historical carry', {
     assert.deepEqual(await dailySummary(tx, ownerId, date),
       { date, sold: 5, delivered: 3, claimed: 1, carriedForward: 2 });
     assert.equal(await dailySummary(tx, randomUUID(), date), null);
-    assert.equal(await dailySummary(tx, ownerId, '2099-01-01'), null);
+    const [clock] = await tx.$queryRaw`SELECT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul',
+      'YYYY-MM-DD') AS today`;
+    for (const day of [clock.today, '2099-01-01']) {
+      await assert.rejects(dailySummary(tx, ownerId, day), { status: 400, code: 'VALIDATION_ERROR' });
+    }
+    const late = await order('PURCHASE', 'PENDING_PAYMENT', 2, new Date(end.getTime() - 1));
+    assert.equal((await dailySummary(tx, ownerId, date)).sold, 5);
+    await tx.order.update({ where: { id: late.id }, data: { status: 'PAID' } });
+    assert.equal((await dailySummary(tx, ownerId, date)).sold, 7);
+    const other = randomUUID();
+    await tx.user.create({ data: { id: other, role: 'BUSINESS', phoneVerified: true,
+      phone: '+905' + randomInt(100000000,999999999) } });
+    await tx.business.create({ data: { ownerId: other, neighborhoodId: area.id, name: 'Other',
+      category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+    assert.deepEqual(await dailySummary(tx, other, date),
+      { date, sold: 0, delivered: 0, claimed: 0, carriedForward: 0 });
     await tx.user.update({ where: { id: ownerId }, data: { role: 'CUSTOMER' } });
     assert.equal(await dailySummary(tx, ownerId, date), null);
     throw rollback;

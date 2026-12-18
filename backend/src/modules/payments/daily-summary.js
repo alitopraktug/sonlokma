@@ -16,7 +16,7 @@ export async function dailySummary(db, subject, day) {
       WHERE u.id = ${ownerId}::uuid AND u.role = 'BUSINESS' AND u."phoneVerified"
         AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
     )
-    SELECT
+    SELECT hi > CURRENT_TIMESTAMP AS "notClosed",
       (SELECT COALESCE(SUM(o.quantity),0) FROM "Order" o JOIN "Package" p ON p.id=o."packageId"
        WHERE p."businessId"=b.id AND o.type='PURCHASE' AND o.status IN ('PAID','PICKED_UP')
          AND o."createdAt" >= lo AND o."createdAt" < hi) AS sold,
@@ -30,9 +30,14 @@ export async function dailySummary(db, subject, day) {
        WHERE m."businessId"=b.id AND m."createdAt" < hi
          AND (m."claimedAt" IS NULL OR m."claimedAt" >= hi)) AS "carriedForward"
     FROM owned b CROSS JOIN bounds
-    WHERE (SELECT COUNT(*) FROM owned)=1 AND hi <= CURRENT_TIMESTAMP
+    WHERE (SELECT COUNT(*) FROM owned)=1
   `;
   if (!row) return null;
+  if (row.notClosed) {
+    throw Object.assign(new RangeError('Expected a closed Istanbul day'), {
+      status: 400, code: 'VALIDATION_ERROR'
+    });
+  }
   const counts = { date };
   for (const key of ['sold', 'delivered', 'claimed', 'carriedForward']) {
     const value = Number(row[key]);
