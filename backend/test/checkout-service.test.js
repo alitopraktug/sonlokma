@@ -142,3 +142,21 @@ test('invalid buyer or address snapshots cannot consume a reservation or contact
   assert.equal(calls, 0);
   assert.equal(await db.paymentAttempt.findFirst(), undefined);
 });
+
+test('bank checkout requires demo, opt-in and the reserved method', async t => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'production', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  const { db, order } = fixture();
+  order.paymentMethod = 'BANK_TRANSFER';
+  const provider = { initialize: async () => ({ token: randomUUID(), paymentPageUrl: 'test' }) };
+  const start = paymentMethod => startCheckout(db, { ...input, paymentMethod }, profile, provider);
+  const error = { code: 'CHECKOUT_UNAVAILABLE' };
+  await assert.rejects(start('BANK_TRANSFER'), error);
+  process.env.APP_ENV = 'demo';
+  await assert.rejects(start(), error);
+  process.env.DEMO_BANK_TRANSFER_ENABLED = 'false';
+  await assert.rejects(start('BANK_TRANSFER'), error);
+  process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
+  await start('BANK_TRANSFER');
+});
