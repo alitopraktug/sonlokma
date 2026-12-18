@@ -1,0 +1,48 @@
+# Third layer only. Use a fresh Compose project and separate volume.
+services:
+  db:
+    environment:
+      POSTGRES_DB: sonlokma_demo
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sonlokma", "-d", "sonlokma_demo"]
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://sonlokma:${POSTGRES_PASSWORD:?}@db:5432/sonlokma_demo
+  provision:
+    command:
+      - |
+        test "$${#RUNTIME_DB_PASSWORD}" -ge 32
+        test "$$RUNTIME_DB_PASSWORD" != "$$PGPASSWORD"
+        case "$$RUNTIME_DB_PASSWORD" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        exec psql -X -h db -U sonlokma -d sonlokma_demo -f /runtime.sql
+  backend:
+    environment:
+      APP_ENV: demo
+      EMAIL_OTP_PROVIDER: smtp
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      SMTP_FROM: ${SMTP_FROM:?}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      DEMO_BANK_TRANSFER_ENABLED: ${DEMO_BANK_TRANSFER_ENABLED:-false}
+      DATABASE_URL: postgresql://sonlokma_runtime:${RUNTIME_DB_PASSWORD:?}@db:5432/sonlokma_demo
+      SMS_PROVIDER: ""
+      FCM_PROJECT_ID: ""
+  seed:
+    profiles: ["fixtures"]
+    build:
+      context: ./backend
+      target: runtime
+      additional_contexts:
+        contract: ./api-contract
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+    command: ["node", "src/demo/seed-cli.js"]
+    environment:
+      APP_ENV: demo
+      DATABASE_URL: postgresql://sonlokma:${POSTGRES_PASSWORD:?}@db:5432/sonlokma_demo
+      DEMO_SEED_CONFIRM: ${DEMO_SEED_CONFIRM:-}
+      DEMO_CUSTOMER_EMAIL: ${DEMO_CUSTOMER_EMAIL:-}
+      DEMO_BUSINESS_EMAIL: ${DEMO_BUSINESS_EMAIL:-}
+      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
