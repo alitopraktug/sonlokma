@@ -7,6 +7,7 @@ on:
       - "mobile/android/**"
       - "mobile/pubspec.yaml"
       - ".github/workflows/android.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
     inputs:
       api_base_url:
@@ -32,6 +33,9 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test API address check
+        run: node --test ../.github/scripts/check-api-url.test.js
 
       - uses: actions/setup-java@v5
         with:
@@ -65,7 +69,7 @@ jobs:
   # Play Store AAB: yalnız main üzerinde elle çalıştırılır, imza anahtarı korumalı
   # "release" ortamından gelir. Eksik secret ya da geçersiz API adresi varsa durur.
   aab:
-    if: github.event_name == workflow_dispatch && github.ref == refs/heads/main
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
