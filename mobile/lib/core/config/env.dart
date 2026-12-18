@@ -17,6 +17,10 @@ abstract final class Env {
     defaultValue: '/payments/callback',
   );
 
+  /// true: giriş kodu e-postayla istenir (demo). false: telefon ve SMS.
+  /// Backend'de e-posta kanalı yalnız demo ortamında açık (#126).
+  static const emailLogin = bool.fromEnvironment('EMAIL_LOGIN');
+
   // ── Sunum benchmark'ı (önce/sonra). Prod'da hepsi false. ──
   /// Marker clustering'i kapat (her paket ayrı marker).
   static const benchNoCluster = bool.fromEnvironment('BENCH_NO_CLUSTER');
