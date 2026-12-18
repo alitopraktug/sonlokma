@@ -22,7 +22,7 @@ export async function enqueuePickup(tx, event) {
 
   // Use the same user -> device lock order as device registration/account deletion.
   const users = await tx.$queryRaw`SELECT id FROM "User"
-    WHERE id = ${recipientId}::uuid AND "deletedAt" IS NULL AND "phoneVerified" = true
+    WHERE id = ${recipientId}::uuid AND "deletedAt" IS NULL AND ("phoneVerified" = true OR "loginEmail" IS NOT NULL)
     FOR SHARE`;
   if (!users.length) return 0;
   const devices = await tx.$queryRaw`SELECT id FROM "PushDevice"

@@ -25,7 +25,7 @@ function withAdmin(db, operation) {
       const [actor] = await tx.$queryRaw`
         SELECT id FROM "User"
         WHERE id = ${request.user.id}::uuid AND role = 'ADMIN'
-          AND "phoneVerified" AND "deletedAt" IS NULL
+          AND ("phoneVerified" OR "loginEmail" IS NOT NULL) AND "deletedAt" IS NULL
         FOR SHARE
       `;
       return actor ? operation(tx, request, actor.id) : forbidden;

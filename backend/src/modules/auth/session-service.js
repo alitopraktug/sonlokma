@@ -22,9 +22,9 @@ export function createRefreshService({ db, jwtSecret, clock = Date.now }) {
     const digest = digestOf(refreshToken);
     const session = await tx.refreshSession.findUnique({
       where: { digest },
-      include: { user: { select: { id: true, role: true, deletedAt: true, phoneVerified: true } } }
+      include: { user: { select: { id: true, role: true, deletedAt: true, phoneVerified: true, loginEmail: true } } }
     });
-    if (!session || session.user.deletedAt || !session.user.phoneVerified) return null;
+    if (!session || session.user.deletedAt || (!session.user.phoneVerified && !session.user.loginEmail)) return null;
     // Hesap silme ile yarışmasın: silme bitene kadar bekler, silindiyse token vermez.
     if (!await lockActiveUser(tx, session.user.id)) return null;
 

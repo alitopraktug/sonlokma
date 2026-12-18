@@ -27,7 +27,7 @@ const businessFields = {
 };
 const include = { business: { select: businessFields } };
 const approvedOwner = ownerId => ({
-  ownerId, status: 'APPROVED', owner: { deletedAt: null, phoneVerified: true, role: 'BUSINESS' }
+  ownerId, status: 'APPROVED', owner: { deletedAt: null, role: 'BUSINESS', OR: [{ phoneVerified: true }, { loginEmail: { not: null } }] }
 });
 const invalid = { code: 'VALIDATION_ERROR', message: 'Paket bilgilerini kontrol edin.' };
 const forbidden = { code: 'FORBIDDEN', message: 'Onaylı işletme hesabı gerekiyor.' };
@@ -73,7 +73,7 @@ export function createBusinessPackagesRouter(db, authenticate, clock = Date.now)
       const businesses = await tx.$queryRaw`
         SELECT b.id FROM "Business" b JOIN "User" u ON u.id = b."ownerId"
         WHERE u.id = ${req.user.id}::uuid AND u.role = 'BUSINESS'
-          AND u."phoneVerified" AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
+          AND (u."phoneVerified" OR u."loginEmail" IS NOT NULL) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
         LIMIT 2 FOR SHARE OF b, u
       `;
       if (businesses.length !== 1) return null;
@@ -96,7 +96,7 @@ export function createBusinessPackagesRouter(db, authenticate, clock = Date.now)
         FROM "Package" p JOIN "Business" b ON b.id = p."businessId"
         JOIN "User" u ON u.id = b."ownerId"
         WHERE p.id = ${packageId}::uuid AND u.id = ${req.user.id}::uuid AND u.role = 'BUSINESS'
-          AND u."phoneVerified" AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
+          AND (u."phoneVerified" OR u."loginEmail" IS NOT NULL) AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
         FOR UPDATE OF p FOR SHARE OF b, u
       `;
       if (!pack) return { status: 404, body: notFound };
