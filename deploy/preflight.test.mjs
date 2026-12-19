@@ -13,6 +13,7 @@ test('rejects missing values', () => {
 });
 test('rejects unsafe overrides', () => {
   for (const change of [
+    { APP_ENV: 'demo' }, { DEMO_BANK_TRANSFER_ENABLED: 'true' }, { EMAIL_OTP_PROVIDER: 'smtp' },
     { JWT_SECRET: valid.QR_SECRET }, { RUNTIME_DB_PASSWORD: valid.POSTGRES_PASSWORD },
     { OTP_SECRET: 'a'.repeat(64) }, { BACKEND_PORT: '65536' }, { BACKEND_PORT: '80' },
     { STAGING_HOST: valid.PRODUCTION_HOST }, { PRODUCTION_HOST: 'https://foo.com/x' },
