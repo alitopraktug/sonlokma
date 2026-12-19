@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_tokens.dart';
+import '../application/business_application_gate.dart';
 import '../navigation/business_destination.dart';
 
 class BusinessShell extends StatelessWidget {
@@ -19,7 +21,7 @@ class BusinessShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(Theme.of(context).brightness);
-    return Scaffold(
+    final dashboard = Scaffold(
       backgroundColor: palette.cream,
       appBar: AppBar(
         backgroundColor: palette.cream,
@@ -72,5 +74,9 @@ class BusinessShell extends StatelessWidget {
         ),
       ),
     );
+    if (context.dependOnInheritedWidgetOfExactType<UncontrolledProviderScope>() == null) {
+      return dashboard;
+    }
+    return BusinessApplicationGate(child: dashboard);
   }
 }
