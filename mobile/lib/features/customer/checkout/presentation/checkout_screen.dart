@@ -32,18 +32,36 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _pay() async {
+    final provider = checkoutControllerProvider(widget.packageId);
+    final reserved = ref.read(provider);
+    if (reserved is! CheckoutReserved) return;
+    // Sipariş açmadan önce alınır: sayfa açıkken süre dolarsa durum CheckoutExpired olur,
+    // ama havale bu sipariş için yolda olabilir.
+    final order = reserved.order;
     final url = await _ctrl.createPaymentUrl();
-    if (url == null || !mounted) return;
-    final result = await ref.read(paymentLauncherProvider)(context, url);
     if (!mounted) return;
-    final state = ref.read(checkoutControllerProvider(widget.packageId));
-    if (state is CheckoutReserved && state.order.isBankTransfer) {
-      // Havale dakikalar sürer; sayfa nasıl kapanırsa kapansın sipariş detayında beklenir.
-      ref.invalidate(myOrdersProvider);
-      context.go(Routes.orderDetail(state.order.id));
+    if (order.isBankTransfer) {
+      final expired = ref.read(provider) is CheckoutExpired ||
+          !order.reservationExpiresAt.isAfter(DateTime.now());
+      if (url == null && !expired) return; // hata bu ekranda gösterilir
+      if (url != null && !expired) {
+        await ref.read(paymentLauncherProvider)(context, url);
+        if (!mounted) return;
+      }
+      _waitInOrderDetail(order.id);
       return;
     }
+    if (url == null) return;
+    final result = await ref.read(paymentLauncherProvider)(context, url);
+    if (!mounted) return;
     await _ctrl.confirmPayment(result);
+  }
+
+  /// Havale dakikalar sürer; sonucu sipariş detayı sunucudan izler. Kullanıcı burada kalıp
+  /// "Tekrar dene" ile ikinci bir sipariş açmamalı.
+  void _waitInOrderDetail(String orderId) {
+    ref.invalidate(myOrdersProvider);
+    context.go(Routes.orderDetail(orderId));
   }
 
   @override

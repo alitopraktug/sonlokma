@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,10 +30,11 @@ void main() {
   late MockOrders repo;
   late List<String> launched;
 
-  Order order(OrderStatus status, {Duration left = const Duration(minutes: 40)}) {
+  Order order(OrderStatus status,
+      {Duration left = const Duration(minutes: 40), OrderType type = OrderType.PURCHASE}) {
     final expires = DateTime.now().add(left);
     return Order(
-      id: 'o1', packageId: 'p1', quantity: 1, totalPrice: 8990, status: status,
+      id: 'o1', packageId: 'p1', quantity: 1, totalPrice: 8990, status: status, type: type,
       paymentMethod: PaymentMethod.BANK_TRANSFER, packageTitle: 'Akşam paketi',
       reservationExpiresAt: expires, createdAt: expires.subtract(const Duration(hours: 1)),
     );
@@ -42,7 +45,7 @@ void main() {
     launched = [];
   });
 
-  Future<void> pump(WidgetTester t, Widget home) async {
+  Future<void> pump(WidgetTester t, Widget home, {Future<PaymentWebResult>? page}) async {
     t.view.physicalSize = const Size(800, 2000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -51,7 +54,7 @@ void main() {
         ordersRepositoryProvider.overrideWithValue(repo),
         paymentLauncherProvider.overrideWithValue((_, url) async {
           launched.add(url);
-          return PaymentWebResult.cancelled;
+          return await page ?? PaymentWebResult.cancelled;
         }),
       ],
       child: MaterialApp(home: home),
@@ -119,6 +122,25 @@ void main() {
     expect(find.byType(LateTransferNote), findsOneWidget);
     expect(find.byKey(const Key('open_transfer')), findsNothing);
     expect(find.textContaining('ücret alınmadı'), findsNothing);
+  });
+
+  testWidgets('bağış: sayfa açıkken süre dolarsa kapanınca detayda uyarı görünür', (t) async {
+    final page = Completer<PaymentWebResult>();
+    var current = order(OrderStatus.PENDING_PAYMENT, type: OrderType.DONATION);
+    when(() => repo.getOrder('o1')).thenAnswer((_) async => current);
+    when(() => repo.startCheckout('o1')).thenAnswer((_) async => 'https://sandbox/form');
+    await pump(t, detail, page: page.future);
+    await tap(t, 'open_transfer');
+    expect(launched, hasLength(1));
+    current = order(OrderStatus.EXPIRED, type: OrderType.DONATION);
+    await t.pump(AwaitingTransferPanel.checkInterval);
+    await t.pump();
+    page.complete(PaymentWebResult.cancelled);
+    await t.pump();
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(find.byType(LateTransferNote), findsOneWidget);
+    expect(find.byKey(const Key('open_transfer')), findsNothing);
   });
 
   testWidgets('sunucu ikinci sayfayı vermezse tekrar gönderme uyarısı çıkar', (t) async {
