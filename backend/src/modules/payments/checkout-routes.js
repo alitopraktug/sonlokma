@@ -25,6 +25,9 @@ export function createCheckoutRouter(db, authenticate, resolveProfile, provider)
       const result = await startCheckout(db, { orderId, userId, paymentMethod }, profile, provider);
       return res.json(result);
     } catch (error) {
+      if (error.code === 'IYZICO_UNAVAILABLE') {
+        return res.status(503).json({ code: 'IYZICO_UNAVAILABLE', message: 'Ödeme hizmetine ulaşılamıyor.' });
+      }
       if (error.code === 'NOT_FOUND') return res.status(404).json(missing);
       if (['CHECKOUT_IN_PROGRESS', 'CHECKOUT_UNAVAILABLE', 'IYZICO_INPUT'].includes(error.code)) {
         return res.status(409).json(unavailable);
