@@ -30,3 +30,32 @@ Bu işlem ayrı geçici DB'ye restore eder, migration sayısını denetler ve de
 backend'i yeniden başlatır. İş verisi tutarlılığını ayrıca kontrol edin.
 Başarısızlıkta trafik açmayın. Önceki doğrulanmış imaja dönmeden önce şema
 uyumluluğunu kontrol edin. Volume silmeyin.
+
+## APK ve bildirim kabulü (#135, #150, #154)
+
+1. Şirketin onayladığı ayrı demo alan adıyla HTTPS üzerinden GET /health
+   yanıtının 200 ve düz ok, /docs yanıtının 404 olduğunu harici ağdan denetleyin.
+   Ters vekil, backend ile aynı makinede loopback portuna erişmeli. Yalnız admin
+   statik dosyalarını ayrı, erişimi kısıtlı bir yola bağlayın. admin/session.mjs
+   aynı origin üzerinde /api/v1 çağırır. Oturumsuz admin verisi dönmemeli.
+2. APK için API_BASE_URL=https://<onaylı-demo-hostu>/api/v1, EMAIL_LOGIN=true
+   kullanın. BANK_TRANSFER=true ancak demo bayrağı, gerçek sandbox yetkisi ve
+   checkout bağlantısı onaylanınca kullanılmalı. Sunucu sırlarını APK içine
+   koymayın. SMTP 587 STARTTLS veya 465 TLS, yetkili gönderen ve test kutusu
+   ile kod, tekrar gönderme, süre aşımı ve yanlış kod denemelerini doğrulayın.
+3. FCM_PROJECT_ID bu katmanda boş kalır. #140 birleşmeden ve OTP ile doğrulanmış
+   hesapların outbox kaydı sınanmadan teslim worker'ını açmayın. #150 tüketici
+   modülü tek başına yeterli değildir. server.js şu anda claim worker başlatıyor.
+   Teslim worker başlangıç ve kapanış bağlantısını ayrıca doğrulayın. Ayrı Firebase
+   test projesi, Android paket eşleşmesi ve yetkili test cihazları gerekir. Firebase
+   Admin için yalnız gönderim yetkili çalışma kimliği ve ADC kullanın. Kimlik
+   dosyası gerekiyorsa sadece runtime'a salt okunur bağlayın. Repoya koymayın.
+4. Ön planda A hesabıyla ödeme beklerken QR kapalı olmalı. Ödeme sonrası teslimde
+   sunucu PICKED_UP döndürünce tek uyarı görülmeli. Aynı olayın tekrarı, farklı
+   sipariş, ağ kesintisi, A çıkışından sonra B girişi ve eski token ile bildirimde
+   yanlış teslim görünmemeli. Arka planda görünür bildirim beklemeyin. Uygulamaya
+   dönünce durumu yeniden sorgulayın. FCM izni kapalı ve cihaz çevrimdışı iken de
+   sunucu kaydı geçerli kalmalı. Gerçek cihaz kabulünü mock sonuçlarından ayrı tutun.
+5. Restore provasında migration sayısına ek olarak sentetik sipariş, paket stok
+   ve outbox adetlerini yeniden başlatma öncesi ve sonrası karşılaştırın. Uyuşmazlıkta
+   trafiği açmayın. Deneme kayıtlarında OTP, URL, token ve cihaz bilgisi paylaşmayın.
