@@ -57,7 +57,7 @@ export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod
       where: { id: userId, deletedAt: null, OR: identity },
       select: { id: true }
     });
-    if (!user || !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
+    if (!user || !reservationIsUsable(order, pack, now, paymentMethod === 'BANK_TRANSFER' ? 0 : minimumCheckoutMs)) {
       throw paymentError('CHECKOUT_UNAVAILABLE');
     }
     const active = await tx.paymentAttempt.findFirst({
