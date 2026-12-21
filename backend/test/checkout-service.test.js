@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { startCheckout } from '../src/modules/payments/checkout-service.js';
-import { processPaymentToken } from '../src/modules/payments/payment-store.js';
+import { processPaymentToken, reservePaymentAttempt } from '../src/modules/payments/payment-store.js';
 
 const input = { userId: randomUUID(), orderId: randomUUID(), amountKurus: 1 };
 const profile = {
   buyer: { id: input.userId }, billingAddress: { address: 'Test' },
   shippingAddress: { address: 'Test' }, amountKurus: 2
 };
-function fixture() {
+function fixture(remaining = 300000) {
   const now = new Date();
-  const end = new Date(+now + 300000);
+  const end = new Date(+now + remaining);
   const pack = { id: randomUUID(), title: 'Test', pickupEnd: end };
   const order = { id: input.orderId, userId: input.userId, packageId: pack.id, package: pack,
     type: 'PURCHASE', status: 'PENDING_PAYMENT', totalPrice: 1875, quantity: 1, reservationExpiresAt: end };
@@ -149,7 +149,8 @@ test('bank checkout requires demo, opt-in and the reserved method', async t => {
   process.env = { ...saved, APP_ENV: 'production', DEMO_BANK_TRANSFER_ENABLED: 'true' };
   const { db, order } = fixture();
   order.paymentMethod = 'BANK_TRANSFER';
-  const provider = { initialize: async () => ({ token: randomUUID(), paymentPageUrl: 'test' }) };
+  const token = randomUUID();
+  const provider = { initialize: async () => ({ token, paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/?token=' + token }) };
   const start = paymentMethod => startCheckout(db, { ...input, paymentMethod }, profile, provider);
   const error = { code: 'CHECKOUT_UNAVAILABLE' };
   await assert.rejects(start('BANK_TRANSFER'), error);
@@ -183,4 +184,94 @@ test('profile email alone cannot authorize a demo checkout', async t => {
     initialize: () => assert.fail('unverified profile reached provider')
   }), { code: 'CHECKOUT_UNAVAILABLE' });
   assert.ok(checked);
+});
+
+test('only enabled demo transfers can start in the final two minutes', async t => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'demo', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  for (const seconds of [121, 120, 119, 1, 0, -1]) {
+    for (const method of ['BANK_TRANSFER', 'CARD']) {
+      const { db, order } = fixture(seconds * 1000);
+      order.paymentMethod = method;
+      const promise = reservePaymentAttempt(db, { ...input, paymentMethod: method });
+      if (seconds > (method === 'CARD' ? 120 : 0)) await promise;
+      else await assert.rejects(promise, { code: 'CHECKOUT_UNAVAILABLE' });
+    }
+  }
+});
+
+function demoBank(t) {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'demo', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  const { db, order } = fixture();
+  order.paymentMethod = 'BANK_TRANSFER';
+  const token = randomUUID();
+  const result = { token, paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/?token=' + token,
+    reusableUntil: Date.now() + 60000 };
+  let calls = 0;
+  const start = (initialize = () => result) => startCheckout(db, { ...input,
+    paymentMethod: order.paymentMethod }, profile, { initialize: () => { calls++; return initialize(); } });
+  return { db, order, result, start, calls: () => calls };
+}
+
+test('authorized reopening uses the same open transfer and no second initialization', async t => {
+  const { start, calls, result } = demoBank(t);
+  const page = await start();
+  assert.equal(page.paymentPageUrl, result.paymentPageUrl);
+  assert.deepEqual(await start(), page);
+  assert.equal(calls(), 1);
+});
+
+for (const status of ['PAID', 'CANCELLED', 'EXPIRED']) {
+  test('no resume after ' + status, async t => {
+    const { start, order, calls } = demoBank(t);
+    await start();
+    order.status = status;
+    await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+    assert.equal(calls(), 1);
+  });
+}
+
+for (const reason of ['missing', 'blob', 'http', 'lookalike', 'credentials', 'different token', 'expired']) {
+  test('reject unsafe bank page: ' + reason, async t => {
+    const { start, result, calls } = demoBank(t);
+    const url = result.paymentPageUrl;
+    if (reason === 'missing') delete result.paymentPageUrl;
+    if (reason === 'blob') result.paymentPageUrl = 'blob:' + url;
+    if (reason === 'http') result.paymentPageUrl = url.replace('https:', 'http:');
+    if (reason === 'lookalike') result.paymentPageUrl = url.replace('.com', '.com.example.org');
+    if (reason === 'credentials') result.paymentPageUrl = url.replace('//', '//a:b@');
+    if (reason === 'different token') result.paymentPageUrl = url + 'x';
+    if (reason === 'expired') result.reusableUntil = Date.now() - 1;
+    await assert.rejects(start(), { code: reason === 'expired' ? 'CHECKOUT_UNAVAILABLE' : 'IYZICO_UNAVAILABLE' });
+    await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+    assert.equal(calls(), 1);
+  });
+}
+
+test('no reuse without provider authorization, even for a valid URL', async t => {
+  const { result, start, calls } = demoBank(t);
+  delete result.reusableUntil;
+  await start();
+  await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls(), 1);
+});
+
+test('expiry during initialization keeps callback binding but withholds the page', async t => {
+  const { result, order, start, db } = demoBank(t);
+  await assert.rejects(start(() => {
+    order.reservationExpiresAt = new Date(0);
+    return result;
+  }), { code: 'CHECKOUT_UNAVAILABLE' });
+  assert.equal((await db.paymentAttempt.findFirst()).state, 'OPEN');
+  await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+});
+
+test('timeout leaves one initializing attempt and no retry handoff', async t => {
+  const { start, calls } = demoBank(t);
+  await assert.rejects(start(() => { throw Error('timeout'); }), { code: 'IYZICO_UNAVAILABLE' });
+  await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls(), 1);
 });

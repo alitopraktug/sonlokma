@@ -36,7 +36,7 @@ function reservationIsUsable(order, pack, now, minimumMs = 0) {
     Math.min(order.reservationExpiresAt.getTime(), pack.pickupEnd.getTime()) - now.getTime() > minimumMs;
 }
 
-export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod = 'CARD' }) {
+export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod = 'CARD' }, { inspectBank = false, existingOnly = false } = {}) {
   if (!uuid(orderId) || !uuid(userId)) throw paymentError('NOT_FOUND');
   return db.$transaction(async tx => {
     const reference = await tx.order.findFirst({
@@ -57,12 +57,17 @@ export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod
       where: { id: userId, deletedAt: null, OR: identity },
       select: { id: true }
     });
-    if (!user || !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
+    if (!user || !reservationIsUsable(order, pack, now, paymentMethod === 'BANK_TRANSFER' ? 0 : minimumCheckoutMs)) {
       throw paymentError('CHECKOUT_UNAVAILABLE');
     }
     const active = await tx.paymentAttempt.findFirst({
-      where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true }
+      where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true, state: true, tokenDigest: true, amountKurus: true }
     });
+    if (inspectBank && paymentMethod === 'BANK_TRANSFER' && active?.state === 'OPEN' &&
+        active.amountKurus === order.totalPrice) {
+      return { existing: active, deadline: Math.min(+order.reservationExpiresAt, +pack.pickupEnd), now: +now };
+    }
+    if (existingOnly) throw paymentError('CHECKOUT_UNAVAILABLE');
     if (active) throw paymentError('CHECKOUT_IN_PROGRESS');
     // Validate local prerequisites under the existing package lock, before INITIALIZING.
     if (!pack.title?.trim()) throw paymentError('CHECKOUT_UNAVAILABLE');
