@@ -149,7 +149,8 @@ test('bank checkout requires demo, opt-in and the reserved method', async t => {
   process.env = { ...saved, APP_ENV: 'production', DEMO_BANK_TRANSFER_ENABLED: 'true' };
   const { db, order } = fixture();
   order.paymentMethod = 'BANK_TRANSFER';
-  const provider = { initialize: async () => ({ token: randomUUID(), paymentPageUrl: 'test' }) };
+  const token = randomUUID();
+  const provider = { initialize: async () => ({ token, paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/?token=' + token }) };
   const start = paymentMethod => startCheckout(db, { ...input, paymentMethod }, profile, provider);
   const error = { code: 'CHECKOUT_UNAVAILABLE' };
   await assert.rejects(start('BANK_TRANSFER'), error);
