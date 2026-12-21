@@ -295,7 +295,12 @@ paths:
         Doğrulanmış telefon hesaptan alınır. Ad ve soyad checkout sırasında ayrı firstName ve lastName alanlarıyla alınır.
         Eksik alıcı ve fatura alanları istekle tamamlanabilir. Sipariş tutarı,
         sepet ve istemci IP bilgisi sunucu tarafından belirlenir.
-        Rezervasyona 120 saniye veya daha az kaldığında yeni ödeme formu açılmaz.
+        CARD için kalan süre 120 saniyeden fazla olmalıdır. Yalnız etkin demo BANK_TRANSFER
+        için ayrı bir 120 saniye alt sınırı yoktur. Rezervasyon sonu ile paket teslim
+        bitişinden erken olanına kadar pozitif süre kalmalıdır. Sağlayıcı yanıtı
+        geldiğinde süre yeniden denetlenir. Açık havale için aynı adres yalnız
+        sağlayıcı yeniden kullanıma izin veriyorsa ve adres hâlâ geçerliyse dönebilir.
+        Açık veya başlatılmakta olan ödeme varken ikinci deneme oluşturulmaz.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -338,7 +343,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409':
           description: >
-            Kalan süre sıfırdan büyük ve en fazla 120 saniyeyse RESERVATION_TOO_SHORT,
+            CARD için kalan süre sıfırdan büyük ve en fazla 120 saniyeyse RESERVATION_TOO_SHORT,
             süre dolmuşsa RESERVATION_EXPIRED döner.
           content:
             application/json:
