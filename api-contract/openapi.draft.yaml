@@ -240,7 +240,12 @@ paths:
       summary: Paketi ayırır (PENDING_PAYMENT)
       description: |
         CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
-        Her iki süre de teslimat bitişini geçmez. Idempotency-Key aynı ödeme seçimiyle tekrar kullanılır.
+        Her iki süre de teslimat bitişini geçmez; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key aynı ödeme seçimi ve aynı sipariş bilgileriyle tekrar kullanılır.
+        Farklı yöntem veya sipariş bilgileriyle tekrar kullanım 409 VALIDATION_ERROR döner.
+        Yeni BANK_TRANSFER rezervasyonu yalnız APP_ENV=demo ve etkin demo havale bayrağıyla kabul edilir;
+        aksi durumda 409 VALIDATION_ERROR döner. Teslimat bitmişse 409 RESERVATION_EXPIRED döner.
         Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -261,7 +266,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '409': { $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /orders/me:
     get:
@@ -356,7 +366,14 @@ paths:
     post:
       tags: [donations]
       summary: Tek ödemede 1–10 askı bağışı. type=DONATION sipariş; ödeme onayında N SuspendedMeal kaydı oluşur.
-      description: Sipariş ile aynı CARD/BANK_TRANSFER rezervasyon kuralları uygulanır.
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre teslimat bitişiyle sınırlıdır; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key farklı yöntem veya sipariş bilgileriyle tekrar kullanılırsa
+        409 VALIDATION_ERROR döner. Yeni BANK_TRANSFER rezervasyonu demo havale bayrağı kapalıysa
+        veya ortam demo değilse 409 VALIDATION_ERROR; teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -377,7 +394,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /donations/me:
     get:
