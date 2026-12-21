@@ -18,6 +18,11 @@ void main() {
     });
   });
 
+  test('teslim bildirimi doğrulanmadan metin göstermez', () {
+    expect(foregroundText('ORDER_PICKED_UP'), isNull);
+    expect(foregroundText('ORDER_PAID'), isNotNull);
+  });
+
   group('routeForPush', () {
     test('ORDER_PAID → QR ekranı', () {
       expect(routeForPush({'type': 'ORDER_PAID', 'orderId': 'o1'}), Routes.orderQr('o1'));
