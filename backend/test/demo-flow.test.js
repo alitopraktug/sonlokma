@@ -64,7 +64,7 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
   process.env.APP_ENV = 'demo';
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
   const secret = randomBytes(32).toString('hex');
-  let code, customerToken;
+  let code, customerToken, ownerToken;
   const jwtSecret = randomBytes(32).toString('hex');
   const service = createOtpService({ db, otpSecret: secret, jwtSecret,
     sendEmail: async (_, value) => { code = value; } });
@@ -77,6 +77,7 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     assert.equal(result.status, 200);
     assert.equal(result.body.user.loginEmail, email);
     if (role === 'CUSTOMER') customerToken = result.body.accessToken;
+    if (role === 'BUSINESS') ownerToken = result.body.accessToken;
     return result.body.user.id;
   }
   const userId = await login('CUSTOMER');
@@ -101,8 +102,17 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     assert.notEqual((await issue()).status, 200);
     const token = randomUUID();
     const paymentId = randomUUID();
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    let initializations = 0;
     const provider = {
-      initialize: async () => ({ token, paymentPageUrl: 'https://example.invalid' }),
+      initialize: async () => {
+        initializations++;
+        started.resolve();
+        await release.promise;
+        return { token, paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/?token=' + token,
+          reusableUntil: Date.now() + 60000 };
+      },
       verify: async input => {
         assert.equal(input.amountKurus, 1000);
         assert.equal(input.orderId, orderId);
@@ -121,15 +131,31 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     t.after(() => server.close());
     await once(server, 'listening');
     const base = 'http://127.0.0.1:' + server.address().port;
-    const response = await fetch(base + '/orders/' + orderId + '/checkout', { method: 'POST',
-      headers: { authorization: 'Bearer ' + customerToken } });
+    const checkout = bearer => fetch(base + '/orders/' + orderId + '/checkout', {
+      method: 'POST', headers: { authorization: 'Bearer ' + bearer }
+    });
+    const first = checkout(customerToken);
+    try {
+      await Promise.race([started.promise, first.then(() => assert.fail('missed handoff'))]);
+      assert.equal((await checkout(customerToken)).status, 409);
+    } finally {
+      release.resolve();
+    }
+    const response = await first;
     assert.equal(response.status, 200);
+    assert.equal((await checkout(ownerToken)).status, 404);
+    const reopened = await checkout(customerToken);
+    assert.equal(reopened.status, 200);
+    assert.ok((await reopened.json()).paymentPageUrl === (await response.json()).paymentPageUrl);
+    assert.equal(initializations, 1);
+    assert.equal(await db.paymentAttempt.count({ where: { orderId } }), 1);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PENDING_PAYMENT');
     const pay = async () => (await fetch(base + '/payments/callback', {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'token=' + token
     })).status;
     assert.deepEqual(await Promise.all([pay(), pay()]), [200, 200]);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PAID');
+    assert.equal((await checkout(customerToken)).status, 409);
     const ticket = await issue();
     assert.equal(ticket.status, 200);
     const verify = () => verifyQrTicket(db, { userId: ownerId, [key]: ticket.body[key] }, { secret });
