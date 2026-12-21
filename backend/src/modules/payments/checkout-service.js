@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers';
 import { createHash } from 'node:crypto';
 import { URL } from 'node:url';
 import { createIyzicoCheckout } from './iyzico-checkout.js';
@@ -12,7 +13,7 @@ function failure(code) {
 const pages = new Map();
 function validatePage(result) {
   const page = typeof result.paymentPageUrl === 'string' && URL.parse(result.paymentPageUrl);
-  if (page?.origin !== 'https://sandbox-cpp.iyzipay.com' || page.username || page.password ||
+  if (page?.protocol !== 'https:' || page.origin !== 'https://sandbox-cpp.iyzipay.com' || page.username || page.password ||
       page.hash || page.searchParams.getAll('token').length !== 1 ||
       page.searchParams.get('token') !== result.token) throw failure('IYZICO_UNAVAILABLE');
 }

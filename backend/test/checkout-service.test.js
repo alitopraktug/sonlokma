@@ -234,11 +234,12 @@ for (const status of ['PAID', 'CANCELLED', 'EXPIRED']) {
   });
 }
 
-for (const reason of ['missing', 'http', 'lookalike', 'credentials', 'different token', 'expired']) {
+for (const reason of ['missing', 'blob', 'http', 'lookalike', 'credentials', 'different token', 'expired']) {
   test('reject unsafe bank page: ' + reason, async t => {
     const { start, result, calls } = demoBank(t);
     const url = result.paymentPageUrl;
     if (reason === 'missing') delete result.paymentPageUrl;
+    if (reason === 'blob') result.paymentPageUrl = 'blob:' + url;
     if (reason === 'http') result.paymentPageUrl = url.replace('https:', 'http:');
     if (reason === 'lookalike') result.paymentPageUrl = url.replace('.com', '.com.example.org');
     if (reason === 'credentials') result.paymentPageUrl = url.replace('//', '//a:b@');
