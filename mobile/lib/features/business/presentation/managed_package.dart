@@ -4,7 +4,17 @@ import '../package_form/domain/package_options.dart';
 
 /// Snapshot returned by the authenticated owner list, not the public catalog.
 class ManagedPackage {
-  ManagedPackage(Map<String, dynamic> row)
+  factory ManagedPackage(Map<String, dynamic> row) {
+    try {
+      return ManagedPackage._(row);
+    } on TypeError {
+      throw const FormatException('Geçersiz paket alanı');
+    } on StateError {
+      throw const FormatException('Bilinmeyen paket seçeneği');
+    }
+  }
+
+  ManagedPackage._(Map<String, dynamic> row)
     : id = row['id'] as String,
       title = row['title'] as String,
       category = PackageCategory.values.firstWhere(
@@ -16,17 +26,23 @@ class ManagedPackage {
       available = row['available'] as int,
       start = DateTime.parse(row['pickupStart'] as String).toUtc(),
       end = DateTime.parse(row['pickupEnd'] as String).toUtc(),
-      expired = row['status'] == 'EXPIRED',
+      status = row['status'] as String,
       suspendable = row['suspendable'] as bool,
-      hints = List<String>.from(row['contentHints'] as List<dynamic>),
-      allergens = (row['allergens'] as List<dynamic>)
+      hints = List<String>.from(
+        row['contentHints'] as List<dynamic>? ?? const [],
+      ),
+      allergens = (row['allergens'] as List<dynamic>? ?? const [])
           .map(
             (a) => PackageAllergen.values.firstWhere((item) => item.code == a),
           )
           .toSet(),
       photo = row['photoUrl'] as String? {
-    if (!RegExp(r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$')
-            .hasMatch(id) ||
+    if (!RegExp(
+          r'^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$',
+        ).hasMatch(id) ||
+        !const {'ACTIVE', 'SOLD_OUT', 'EXPIRED'}.contains(status) ||
+        price < 0 ||
+        original < 0 ||
         available < 0 ||
         available > quantity) {
       throw const FormatException();
@@ -37,7 +53,9 @@ class ManagedPackage {
   final PackageCategory category;
   final int price, original, quantity, available;
   final DateTime start, end;
-  final bool expired, suspendable;
+  final String status;
+  bool get expired => status == 'EXPIRED';
+  final bool suspendable;
   final List<String> hints;
   final Set<PackageAllergen> allergens;
   final String? photo;

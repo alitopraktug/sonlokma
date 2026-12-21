@@ -14,14 +14,37 @@ class _Api extends Mock implements ApiClient {}
 
 void main() {
   test('package response keeps integer prices and inventory status', () {
-    final row = readPackage({
+    final valid = {
+      'id': '11111111-1111-4111-8111-111111111111',
+      'category': 'CAFE',
+      'quantity': 3,
+      'originalPrice': 1500,
+      'suspendable': false,
+      'allergens': null,
       'title': 'Test',
       'price': 1250,
       'available': 0,
       'status': 'SOLD_OUT',
       'pickupStart': '2026-12-16T06:00:00Z',
       'pickupEnd': '2026-12-16T09:00:00Z',
+    };
+    final page = parsePackagePage({
+      'items': [
+        null,
+        {...valid, 'category': 'UNKNOWN'},
+        {
+          ...valid,
+          'allergens': ['UNKNOWN'],
+        },
+        {...valid, 'price': 'bad'},
+        {...valid, 'id': null},
+        valid,
+      ],
     });
+    expect(page.incomplete, isTrue);
+    expect(page.details.single.hints, isEmpty);
+    expect(page.details.single.allergens, isEmpty);
+    final row = page.items.single;
     expect(row.price, 1250);
     expect(row.status, BusinessPackageStatus.soldOut);
     expect(row.available, 0);

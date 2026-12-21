@@ -17,20 +17,45 @@ typedef PackagePage = ({
   List<BusinessPackageListItem> items,
   List<ManagedPackage> details,
   String? next,
+  bool incomplete,
 });
 
-BusinessPackageListItem readPackage(Map<String, dynamic> row) {
-  final photo = Uri.tryParse(row['photoUrl'] as String? ?? '');
+BusinessPackageListItem readPackage(ManagedPackage row) {
+  final photo = Uri.tryParse(row.photo ?? '');
   return (
-    title: row['title'] as String,
-    price: row['price'] as int,
-    available: row['available'] as int,
-    pickupStart: DateTime.parse(row['pickupStart'] as String).toLocal(),
-    pickupEnd: DateTime.parse(row['pickupEnd'] as String).toLocal(),
+    title: row.title,
+    price: row.price,
+    available: row.available,
+    pickupStart: row.start.toLocal(),
+    pickupEnd: row.end.toLocal(),
     status: BusinessPackageStatus.values.firstWhere(
-      (s) => s.code == row['status'],
+      (s) => s.code == row.status,
     ),
     photoUrl: photo?.scheme == 'https' ? photo : null,
+  );
+}
+
+PackagePage parsePackagePage(Map<String, dynamic> page) {
+  final rows = page['items'];
+  if (rows is! List ||
+      (page['nextCursor'] != null && page['nextCursor'] is! String)) {
+    throw const FormatException();
+  }
+  final details = <ManagedPackage>[];
+  for (final row in rows) {
+    if (row is! Map<String, dynamic>) continue;
+    try {
+      details.add(ManagedPackage(row));
+    } on FormatException {
+      // Never edit incomplete rows or silently strip unknown allergens.
+      continue;
+    }
+  }
+  return (
+    items: details.map(readPackage).toList(),
+    details: details,
+    incomplete: details.length != rows.length,
+    next: page['nextCursor'] as String?,
   );
 }
 
@@ -46,17 +71,7 @@ final _pages = FutureProvider.autoDispose.family<PackagePage, String?>((
         _path,
         query: {if (cursor != null) 'cursor': cursor},
       );
-  return (
-    items: (page['items'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
-        .map(readPackage)
-        .toList(),
-    details: (page['items'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
-        .map(ManagedPackage.new)
-        .toList(),
-    next: page['nextCursor'] as String?,
-  );
+  return parsePackagePage(page);
 });
 
 class OwnerPackages extends ConsumerStatefulWidget {
@@ -80,12 +95,16 @@ class _OwnerPackagesState extends ConsumerState<OwnerPackages> {
 
     return Column(
       children: [
+        if (page.asData?.value.incomplete == true)
+          const Text(
+            'Bazı paketler eksik veya uyumsuz veri nedeniyle gösterilemiyor.',
+          ),
         BusinessPackageList(
           packages: page.whenData((value) => value.items),
           onRetry: reload,
           onOpen: (index) async {
             final details = page.asData?.value.details;
-            if (details == null) return;
+            if (details == null || index < 0 || index >= details.length) return;
             final changed = await Navigator.of(context).push<bool>(
               MaterialPageRoute(
                 builder: (_) => PackageDetailScreen(package: details[index]),
@@ -150,7 +169,8 @@ class _PublishPackageState extends ConsumerState<PublishPackage>
       } else {
         uncertain = true;
         ref.invalidate(_pages);
-        message = 'Sonuç doğrulanamadı. Tekrar oluşturmadan önce paket listesini kontrol et.';
+        message =
+            'Sonuç doğrulanamadı. Tekrar oluşturmadan önce paket listesini kontrol et.';
       }
       setState(() => busy = false);
     }
