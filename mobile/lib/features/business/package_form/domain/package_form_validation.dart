@@ -17,7 +17,9 @@ abstract final class PackageFormValidation {
 
   static String? salePriceError(String value, String original) {
     final saleKurus = parseKurus(value);
-    if (saleKurus == null) return 'Geçerli bir satış fiyatı gir.';
+    if (saleKurus == null || saleKurus <= 0) {
+      return 'Satış fiyatı 0 TL’den büyük olmalı.';
+    }
     final originalKurus = parseKurus(original);
     if (originalKurus != null && saleKurus >= originalKurus) {
       return 'Satış fiyatı normal fiyattan düşük olmalı.';

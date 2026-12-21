@@ -9,16 +9,19 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/auth_repository.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_tokens.dart';
-import 'phone_input.dart';
+import 'login_input.dart';
 
-/// Giriş 2/2: SMS kodu. Yeni kullanıcıysa backend `VALIDATION_ERROR` döner (kod harcanmaz);
+/// Giriş 2/2: SMS veya e-postayla gelen kod. Yeni kullanıcıysa backend `VALIDATION_ERROR` döner (kod harcanmaz);
 /// o zaman ad + KVKK adımı açılır ve aynı kodla tekrar doğrulanır. Başarıda yönlendirmeyi
 /// router yapar (role göre müşteri veya işletme alanı).
 class OtpScreen extends ConsumerStatefulWidget {
-  const OtpScreen({super.key, required this.phone, this.resendAfter = const Duration(seconds: 60)});
+  const OtpScreen({super.key, required this.identity, this.resendAfter = const Duration(seconds: 60)});
 
-  final String phone;
+  /// E.164 telefon ya da e-posta.
+  final String identity;
   final Duration resendAfter;
+
+  bool get isEmail => identity.contains('@');
 
   @override
   ConsumerState<OtpScreen> createState() => _OtpScreenState();
@@ -72,7 +75,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     });
     try {
       await ref.read(authControllerProvider.notifier).verifyOtp(
-            phone: widget.phone,
+            identity: widget.identity,
             code: _code.text,
             name: _needsProfile ? _name.text.trim() : null,
             kvkkAccepted: _needsProfile ? true : null,
@@ -93,7 +96,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   Future<void> _resend() async {
     setState(() => _error = null);
     try {
-      await ref.read(authControllerProvider.notifier).sendOtp(widget.phone);
+      await ref.read(authControllerProvider.notifier).sendOtp(widget.identity);
       _code.clear();
       _startTimer();
     } on ApiError catch (e) {
@@ -105,7 +108,11 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(_needsProfile ? 'Hoş geldin' : 'SMS kodu')),
+      appBar: AppBar(title: Text(_needsProfile
+              ? 'Hoş geldin'
+              : widget.isEmail
+                  ? 'E-posta kodu'
+                  : 'SMS kodu')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSizes.space3),
@@ -115,7 +122,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!_needsProfile) ...[
-                  Text('${PhoneInput.mask(widget.phone)} numarasına gelen 6 haneli kodu gir.'),
+                  Text(widget.isEmail
+                      ? '${widget.identity} adresine gelen 6 haneli kodu gir.'
+                      : '${LoginInput.mask(widget.identity)} numarasına gelen 6 haneli kodu gir.'),
                   const SizedBox(height: AppSizes.space2),
                   TextFormField(
                     key: const Key('otp_input'),
@@ -130,10 +139,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     textInputAction: TextInputAction.done,
                     onFieldSubmitted: (_) => _verify(),
                     decoration: const InputDecoration(labelText: 'Doğrulama kodu'),
-                    validator: (v) => PhoneInput.isOtp(v ?? '') ? null : '6 haneli kodu gir',
+                    validator: (v) => LoginInput.isOtp(v ?? '') ? null : '6 haneli kodu gir',
                   ),
                   const SizedBox(height: AppSizes.space1),
-                  Text('Kod 3 dakika geçerli.', style: t.textTheme.bodySmall),
+                  Text(
+                      widget.isEmail
+                          ? 'Kod 3 dakika geçerli. Gelmediyse spam klasörüne bak.'
+                          : 'Kod 3 dakika geçerli.',
+                      style: t.textTheme.bodySmall),
                   TextButton(
                     key: const Key('otp_resend'),
                     onPressed: _loading || _resendLeft > 0 ? null : _resend,
@@ -151,7 +164,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     textCapitalization: TextCapitalization.words,
                     autofillHints: const [AutofillHints.givenName],
                     decoration: const InputDecoration(labelText: 'Adın'),
-                    validator: PhoneInput.validateName,
+                    validator: LoginInput.validateName,
                   ),
                   const SizedBox(height: AppSizes.space2),
                   SegmentedButton<UserRole>(
@@ -206,7 +219,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                 if (!_needsProfile)
                   TextButton(
                     onPressed: _loading ? null : () => context.pop(),
-                    child: const Text('Numarayı değiştir'),
+                    child: Text(widget.isEmail ? 'E-postayı değiştir' : 'Numarayı değiştir'),
                   ),
               ],
             ),

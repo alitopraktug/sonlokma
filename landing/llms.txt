@@ -1,0 +1,33 @@
+# SonLokma
+
+> SonLokma, Türkiye'deki mahalle işletmelerinin (fırın, pastane, lokanta, kafe, market) gün sonunda satamadığı yemekleri indirimli "sürpriz paket" olarak sunduğu bir mobil uygulamadır. Uygulama ayrıca "askıda yemek" geleneğini dijitale taşır: kullanıcılar bir paketin parasını ödeyip askıya bırakır, ihtiyacı olan biri onu ücretsiz alır; bırakan ile alanın kimlikleri birbirine gösterilmez.
+
+## Nasıl çalışır
+
+- Kullanıcı konumunu ya da mahallesini seçer, yakındaki paketleri harita veya listede görür.
+- Paketi ayırıp uygulama içinden öder. Fiyatlar Türk lirası cinsindendir.
+- Belirtilen teslim saatinde işletmeye gider; uygulamadaki Teslim Fişi'nin QR kodunu ya da kısa kodunu okutarak paketi alır.
+
+## Askıda yemek
+
+- Bir kullanıcı tek seferde 1–10 paket askıya bırakabilir.
+- Her kullanıcı günde en fazla bir paketi askıdan ücretsiz alabilir.
+- Bağış yapanın ve alanın kimliği birbirine gösterilmez.
+- O gün alınmayan askıdaki paketler aynı işletmenin bir sonraki teslim saatine devredilir.
+- Askıdaki paket alındığında bağışçıya bildirim gider.
+
+## İşletmeler için
+
+- İşletme paket, fiyat ve teslim saatini girerek paket yayınlar.
+- Teslimde müşterinin QR kodunu okutur.
+- Askıdaki paketleri işletme panelinden takip eder.
+
+## Durum
+
+- Uygulama geliştirme aşamasındadır; Google Play ve App Store yayını planlanmaktadır.
+- Uygulamada katılan işletmelerin bulunduğu mahalleler listelenir.
+
+## Bağlantılar
+
+- [Ana sayfa](https://sonlokma.truncgil.com/)
+- [Sık sorulan sorular](https://sonlokma.truncgil.com/#sss)

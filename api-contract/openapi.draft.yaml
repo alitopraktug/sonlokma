@@ -21,20 +21,25 @@ paths:
     post:
       tags: [auth]
       security: []
-      summary: SMS ile 6 haneli kod gönderir (3 dk geçerli, aynı numaraya 60 sn'de bir)
+      summary: Telefon veya e-posta ile 6 haneli kod gönderir (3 dk geçerli, aynı kimliğe 60 sn'de bir)
+      description: E-posta kanalı demo ortamında ayrıca etkinleştirilir; telefon akışı korunur. Tam olarak bir kimlik alanı gönderilir.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [phone]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
       responses:
         '204': { description: Kod gönderildi }
         '400': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 
   /auth/otp/verify:
     post:
@@ -47,9 +52,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [phone, code]
+              required: [code]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
                 code: { type: string, pattern: '^[0-9]{6}$', example: '482913' }
                 name: { type: string, example: Ayşe }
                 role: { $ref: '#/components/schemas/Role' }
@@ -69,6 +78,7 @@ paths:
                   isNewUser: { type: boolean, example: false }
         '400': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
 
   /auth/refresh:
     post:
@@ -151,6 +161,23 @@ paths:
                 token: { type: string }
       responses:
         '204': { description: Kaydedildi }
+        '401': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [users]
+      summary: Bu hesaba bağlı FCM cihaz kaydını kaldır
+      description: Oturum kapatılırken erişim tokenı silinmeden önce çağrılır. İstek aynı cihaz tokenı ile güvenle tekrarlanabilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 4096, pattern: '^\S+$' }
+      responses:
+        '204': { description: Bu hesaba ait cihaz kaydı kaldırıldı veya zaten yok }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
 
   # ── Mahalle (Siret) ────────────────────────────────────────────────────────
@@ -370,6 +397,11 @@ paths:
       responses:
         '200': { description: İşlendi }
         '400': { $ref: '#/components/responses/Error' }
+        '503':
+          description: Ödeme sonucu bekleniyor veya sağlayıcı doğrulaması geçici olarak yapılamıyor (SERVICE_UNAVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Askıda yemek ve bağış (Siret kayıt + Yusuf ödeme) ──────────────────────
   /donations:
@@ -442,14 +474,19 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '403': { description: Telefon doğrulanmamış, $ref: '#/components/responses/Error' }
+        '403': { description: Giriş kimliği doğrulanmamış, $ref: '#/components/responses/Error' }
         '409': { description: CLAIM_LIMIT_REACHED veya NO_SUSPENDED_AVAILABLE, $ref: '#/components/responses/Error' }
 
   # ── QR teslim (Yusuf) ──────────────────────────────────────────────────────
   /orders/{id}/qr:
     get:
+      x-contract-change: true
       tags: [qr]
       summary: Kısa ömürlü QR token + elle girilebilir kısa kod. Süresi dolmadan yenilenir.
+      description: |
+        QR_INVALID (409): Siparis teslimata uygun degil.
+        QR_EXPIRED (409): Teslimat aralığı sona erdi.
+        QR_ALREADY_USED (409): Siparis zaten teslim edilmis.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
@@ -464,21 +501,33 @@ paths:
                   token: { type: string }
                   shortCode: { type: string, example: K7M2Q9 }
                   expiresAt: { type: string, format: date-time }
-        '409': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/QrUnauthorized' }
+        '404': { $ref: '#/components/responses/QrOrderNotFound' }
+        '409': { $ref: '#/components/responses/QrIssueConflict' }
+        '503': { $ref: '#/components/responses/QrServiceUnavailable' }
 
   /business/orders/verify-qr:
     post:
+      x-contract-change: true
       tags: [qr]
       summary: İşletme QR veya kısa kodu okutur; sipariş PICKED_UP olur.
+      description: |
+        QR_INVALID (400): Gecersiz kod, hatali istek, baska
+        isletmeye ait kod veya teslimat araligi henuz baslamamis.
+        QR_INVALID (409): Siparis teslimata uygun degil.
+        QR_EXPIRED (409): Kodun suresi dolmus veya kod yenilenmis.
+        QR_ALREADY_USED (409): Kod kullanilmis veya siparis teslim edilmis.
+        RATE_LIMITED (429): Isletme hesabinin deneme siniri asilmis.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               properties:
-                token: { type: string }
-                shortCode: { type: string }
+                token: { type: string, maxLength: 128 }
+                shortCode: { type: string, maxLength: 16 }
               oneOf:
                 - required: [token]
                 - required: [shortCode]
@@ -488,8 +537,13 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '400': { description: QR_INVALID, $ref: '#/components/responses/Error' }
-        '409': { description: QR_EXPIRED veya QR_ALREADY_USED, $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/QrBadRequest' }
+        '401': { $ref: '#/components/responses/QrUnauthorized' }
+        '403': { $ref: '#/components/responses/QrForbidden' }
+        '409': { $ref: '#/components/responses/QrVerifyConflict' }
+        '413': { $ref: '#/components/responses/QrPayloadTooLarge' }
+        '429': { $ref: '#/components/responses/QrRateLimited' }
+        '503': { $ref: '#/components/responses/QrServiceUnavailable' }
 
   # ── İşletme paketleri (Siret endpoint + Yusuf ekran) ───────────────────────
   /business/packages:
@@ -546,6 +600,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PackageDetail' }
+        '400':
+          description: Geçersiz paket bilgisi veya ayrılmış stoktan düşük adet (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/Error' }
     delete:
       tags: [business]
@@ -577,6 +636,78 @@ paths:
         '202': { description: Başvuru alındı (PENDING) }
         '400': { $ref: '#/components/responses/Error' }
 
+  /admin/businesses/pending:
+    get:
+      x-contract-change: true
+      tags: [admin]
+      security:
+        - bearer: []
+      summary: İnceleme bekleyen işletmeleri listeler. Doğrulanmış ADMIN oturumu gerekir.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Kimlik sırasına göre bekleyen işletmeler
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminBusinessReview' }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/AdminUnauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '503': { $ref: '#/components/responses/AdminUnavailable' }
+
+  /admin/businesses/{id}/decision:
+    post:
+      x-contract-change: true
+      tags: [admin]
+      security:
+        - bearer: []
+      summary: Bekleyen işletme için karar verir. Doğrulanmış ADMIN oturumu gerekir.
+      description: Karar yalnızca PENDING durumunda kaydedilir. Durum değişikliği ve denetim kaydı birlikte commit edilir.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVED, REJECTED] }
+      responses:
+        '200':
+          description: Kaydedilen karar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBusinessReview' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/AdminUnauthorized' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: BUSINESS_ALREADY_REVIEWED. İşletme artık PENDING durumda değil.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/AdminUnavailable' }
+
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -599,7 +730,78 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
 
+    QrUnauthorized:
+      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon veya giriş e-postası gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrOrderNotFound:
+      description: "NOT_FOUND: Sipariş bulunamadı veya oturum sahibine ait değil."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrIssueConflict:
+      description: "QR_INVALID: Sipariş teslimata uygun değil. QR_EXPIRED: Teslimat aralığı sona erdi. QR_ALREADY_USED: Sipariş zaten teslim edilmiş."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrServiceUnavailable:
+      description: "SERVICE_UNAVAILABLE: Oturum veya QR hizmeti geçici olarak kullanılamıyor."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrBadRequest:
+      description: "QR_INVALID: Geçersiz veya başka işletmeye ait kod, geçersiz giriş ya da henüz başlamayan teslimat aralığı. VALIDATION_ERROR: Bozuk JSON."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrForbidden:
+      description: "FORBIDDEN: Onaylı işletme sahibi hesabı gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrVerifyConflict:
+      description: "QR_INVALID: Sipariş teslimata uygun değil. QR_EXPIRED: Kod süresi dolmuş, iptal edilmiş veya teslimat aralığı sona ermiş. QR_ALREADY_USED: Kod kullanılmış veya sipariş teslim edilmiş."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrRateLimited:
+      description: "RATE_LIMITED: İşletme hesabı 60 saniyelik aralıkta 10 doğrulama denemesine ulaştı."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    QrPayloadTooLarge:
+      description: "VALIDATION_ERROR: İstek gövdesi 2 KB sınırını aşıyor."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminUnauthorized:
+      description: "UNAUTHORIZED: Geçerli bearer oturumu gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminForbidden:
+      description: "FORBIDDEN: Aktif, giriş kimliği doğrulanmış ADMIN hesabı gerekli."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AdminUnavailable:
+      description: "SERVICE_UNAVAILABLE: Oturum, veri tabanı veya denetim kaydı işlemi tamamlanamadı."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
   schemas:
+    AdminBusinessReview:
+      type: object
+      required: [id, name, category, address, status]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/Category' }
+        address: { type: string }
+        status: { type: string, enum: [PENDING, APPROVED, REJECTED] }
+
     Error:
       type: object
       required: [code, message]
@@ -613,6 +815,7 @@ components:
         - VALIDATION_ERROR
         - UNAUTHORIZED
         - FORBIDDEN
+        - BUSINESS_ALREADY_REVIEWED
         - NOT_FOUND
         - OUT_OF_STOCK
         - BUYER_INFO_REQUIRED
@@ -627,8 +830,15 @@ components:
         - QR_INVALID
         - QR_EXPIRED
         - QR_ALREADY_USED
+        - SERVICE_UNAVAILABLE
+        - RATE_LIMITED
 
     Phone: { type: string, description: E.164, pattern: '^\+[1-9][0-9]{7,14}$', example: '+905321234567' }
+    LoginEmail:
+      type: string
+      format: email
+      maxLength: 254
+      description: Normalize edilen (trim ve küçük harf) benzersiz giriş kimliği. Profil e-postası ile otomatik hesap bağlanmaz.
     Role: { type: string, enum: [CUSTOMER, BUSINESS, ADMIN], default: CUSTOMER }
 
     TokenPair:
@@ -640,11 +850,12 @@ components:
 
     User:
       type: object
-      required: [id, phone, phoneVerified, name, role]
+      required: [id, phone, phoneVerified, name, role, loginEmail]
       properties:
         id: { type: string, format: uuid }
-        phone: { $ref: '#/components/schemas/Phone' }
-        phoneVerified: { type: boolean, example: true }
+        phone: { type: string, nullable: true, pattern: '^\+[1-9][0-9]{7,14}$', description: E-posta ile açılan hesapta null olabilir. }
+        phoneVerified: { type: boolean, example: true, description: Yalnız gerçek SMS doğrulaması. }
+        loginEmail: { type: string, format: email, nullable: true, description: OTP ile doğrulanmış giriş e-postası; profil e-postasından bağımsızdır. }
         name: { type: string, example: Ayşe }
         email: { type: string, format: email, nullable: true }
         role: { $ref: '#/components/schemas/Role' }
@@ -652,12 +863,15 @@ components:
 
     Impact:
       type: object
-      required: [packagesSaved, kgSaved, moneySaved, co2eKg]
+      required: [packagesSaved, moneySaved]
       properties:
-        packagesSaved: { type: integer, example: 12 }
-        kgSaved: { type: number, example: 9.6 }
-        moneySaved: { type: integer, description: kuruş, example: 184000 }
-        co2eKg: { type: number, example: 24.1 }
+        packagesSaved: { type: integer, description: Teslim alınmış satın alma ve askıdan alım adetleri, example: 12 }
+        moneySaved:
+          type: integer
+          example: 184000
+          description: >-
+            Kuruş. Yalnız teslim alınmış satın almalarda, sipariş anındaki normal birim fiyat
+            kayıtlıysa (normal fiyat × adet − ödenen) toplamı. Güncel paket fiyatı kullanılmaz.
 
     Neighborhood:
       type: object
@@ -796,8 +1010,8 @@ components:
         category: { $ref: '#/components/schemas/Category' }
         contentHints: { type: array, items: { type: string } }
         allergens: { type: array, items: { $ref: '#/components/schemas/Allergen' } }
-        originalPrice: { type: integer, description: kuruş }
-        price: { type: integer, minimum: 1, description: kuruş }
+        originalPrice: { type: integer, minimum: 1, maximum: 2147483647, description: 'Kuruş, satış fiyatından düşük olamaz.' }
+        price: { type: integer, minimum: 1, maximum: 2147483647, description: 'Satış fiyatı (kuruş).' }
         quantity: { type: integer, minimum: 1 }
         pickupStart: { type: string, format: date-time }
         pickupEnd: { type: string, format: date-time }

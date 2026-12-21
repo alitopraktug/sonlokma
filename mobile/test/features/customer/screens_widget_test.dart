@@ -152,13 +152,15 @@ void main() {
     when(repo.me).thenAnswer((_) async => const Profile(
           user: AppUser(
               id: 'u1', email: 'ali@example.com', name: 'Ali', role: UserRole.CUSTOMER),
-          impact: Impact(packagesSaved: 12, kgSaved: 9.6, moneySaved: 184000),
+          impact: Impact(packagesSaved: 12, moneySaved: 184000),
         ));
     await t.pumpWidget(app([profileRepositoryProvider.overrideWithValue(repo)], const ProfileScreen()));
     await t.pumpAndSettle();
 
     expect(find.text('12'), findsOneWidget);
-    expect(find.text('9,6 kg'), findsOneWidget);
+    expect(find.text('₺1.840,00'), findsOneWidget);
+    expect(find.textContaining('kg'), findsNothing);
+    expect(find.textContaining('CO₂'), findsNothing);
     expect(find.text('Öğrenci'), findsNothing);
   });
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
 import { once } from 'node:events';
 import { after, before, test } from 'node:test';
@@ -43,6 +44,8 @@ test('Scalar documentation points to a locally served OpenAPI contract', async (
   assert.equal(spec.status, 200);
   assert.match(spec.headers.get('content-type'), /application\/yaml/);
   const yaml = await spec.text();
+  const source = await readFile(new URL('../../api-contract/openapi.draft.yaml', import.meta.url), 'utf8');
+  assert.equal(yaml, source);
   assert.match(yaml, /^openapi: 3\./m);
   assert.match(yaml, /^  title: SonLokma API$/m);
   assert.match(yaml, /^  \/auth\/otp\/send:/m);

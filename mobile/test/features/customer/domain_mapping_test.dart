@@ -89,12 +89,10 @@ void main() {
     });
   });
 
-  test('Impact: eksik alanlar 0, kg ondalıklı, CO2 tahmini', () {
+  test('Impact: eksik alanlar 0, tahmini alanlar okunmaz', () {
     final i = Impact.fromJson({'packagesSaved': 3, 'kgSaved': 2});
     expect(i.packagesSaved, 3);
-    expect(i.kgSaved, 2.0);
     expect(i.moneySaved, 0);
-    expect(i.co2Kg, 5.0);
   });
 
   group('DiscoverFilter', () {

@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../discover/presentation/providers/nearby_provider.dart';
 import '../../package_detail/data/package_detail_repository_impl.dart';
+import 'checkout_parts.dart';
 import 'checkout_controller.dart';
 import 'payment_webview_screen.dart';
 import 'reservation_countdown.dart';
@@ -57,10 +58,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Satın al'), automaticallyImplyLeading: !busy),
+        appBar: AppBar(title: const Text('Ödeme'), automaticallyImplyLeading: !busy),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
               child: KeyedSubtree(key: ValueKey(state.runtimeType), child: _content(state)),
@@ -72,23 +73,30 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Widget _content(CheckoutState s) => switch (s) {
-        CheckoutIdle(:final error) when error != null => _Result(
+        CheckoutIdle(:final error) when error != null => CheckoutResult(
             icon: Icons.wifi_off,
             title: error.userMessage,
             primary: ('Tekrar dene', _ctrl.reserve),
           ),
         CheckoutIdle() || CheckoutReserving() =>
-          const _Busy('Paket senin için ayrılıyor…'),
+          const CheckoutBusy('Paket senin için ayrılıyor…'),
         CheckoutReserved(:final order, :final openingPayment, :final error) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Summary(packageId: widget.packageId, total: order.totalPrice),
-              const Spacer(),
-              ReservationCountdown(
-                expiresAt: order.reservationExpiresAt,
-                onExpired: _ctrl.markExpired,
+              Expanded(
+                child: ListView(children: [
+                  ReservationCountdown(
+                    expiresAt: order.reservationExpiresAt,
+                    onExpired: _ctrl.markExpired,
+                  ),
+                  const SizedBox(height: 24),
+                  CheckoutSummary(
+                      packageId: widget.packageId, quantity: order.quantity, total: order.totalPrice),
+                  const SizedBox(height: 12),
+                  const PaymentTrustNote(),
+                ]),
               ),
-              const Spacer(),
+              const SizedBox(height: 12),
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -107,9 +115,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ),
             ],
           ),
-        CheckoutConfirming() => const _Busy('Ödemen doğrulanıyor…\nBu birkaç saniye sürebilir.'),
-        CheckoutPaid() => const _Busy('Ödeme alındı!'),
-        CheckoutUnconfirmed(:final order) => _Result(
+        CheckoutConfirming() => const CheckoutBusy('Ödemen doğrulanıyor…\nBu birkaç saniye sürebilir.'),
+        CheckoutPaid() => const CheckoutBusy('Ödeme alındı!'),
+        CheckoutUnconfirmed(:final order) => CheckoutResult(
             icon: Icons.hourglass_top,
             title: 'Ödemen henüz doğrulanmadı',
             body: 'Bankadan onay gecikiyor olabilir. Ödeme tamamlandığında bildirim alacaksın; '
@@ -117,84 +125,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             primary: ('Tekrar kontrol et', () => _ctrl.confirmPayment(PaymentWebResult.completed)),
             secondary: ('Siparişlerime git', () => context.go(Routes.orderDetail(order.id))),
           ),
-        CheckoutSoldOut() => _Result(
+        CheckoutSoldOut() => CheckoutResult(
             icon: Icons.sentiment_dissatisfied_outlined,
             title: const ApiError(code: ApiErrorCode.outOfStock).userMessage,
             body: 'Yakınındaki diğer paketlere göz atabilirsin.',
             primary: ('Diğer paketler', () => context.go(Routes.home)),
           ),
-        CheckoutExpired() => _Result(
+        CheckoutExpired() => CheckoutResult(
             icon: Icons.timer_off_outlined,
             title: const ApiError(code: ApiErrorCode.reservationExpired).userMessage,
             primary: ('Tekrar dene', _ctrl.reserve),
             secondary: ('Vazgeç', () => context.pop()),
           ),
       };
-}
-
-class _Summary extends ConsumerWidget {
-  const _Summary({required this.packageId, required this.total});
-  final String packageId;
-  final int total;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = ref.watch(packageDetailProvider(packageId)).valueOrNull;
-    final t = Theme.of(context);
-    return Card(
-      child: ListTile(
-        title: Text(p?.title ?? 'Sürpriz paket'),
-        subtitle: p == null
-            ? null
-            : Text('${p.business.name}\nTeslim: ${Fmt.timeRange(p.pickupStart, p.pickupEnd)}'),
-        isThreeLine: p != null,
-        trailing: Text(Fmt.kurus(total), style: t.textTheme.titleMedium),
-      ),
-    );
-  }
-}
-
-class _Busy extends StatelessWidget {
-  const _Busy(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const CircularProgressIndicator(),
-          const SizedBox(height: 16),
-          Text(text, textAlign: TextAlign.center),
-        ]),
-      );
-}
-
-class _Result extends StatelessWidget {
-  const _Result({
-    required this.icon,
-    required this.title,
-    this.body,
-    required this.primary,
-    this.secondary,
-  });
-  final IconData icon;
-  final String title;
-  final String? body;
-  final (String, VoidCallback) primary;
-  final (String, VoidCallback)? secondary;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 64),
-          const SizedBox(height: 16),
-          Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
-          if (body != null) ...[
-            const SizedBox(height: 8),
-            Text(body!, textAlign: TextAlign.center),
-          ],
-          const SizedBox(height: 24),
-          FilledButton(onPressed: primary.$2, child: Text(primary.$1)),
-          if (secondary != null)
-            TextButton(onPressed: secondary!.$2, child: Text(secondary!.$1)),
-        ]),
-      );
 }

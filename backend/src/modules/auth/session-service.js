@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { SignJWT } from 'jose';
+import { lockActiveUser } from '../users/user-lock.js';
 
 const refreshLifetime = 30 * 24 * 60 * 60_000;
 const digestOf = token => createHash('sha256').update(token).digest('hex');
@@ -24,6 +25,8 @@ export function createRefreshService({ db, jwtSecret, clock = Date.now }) {
       include: { user: { select: { id: true, role: true, deletedAt: true, phoneVerified: true } } }
     });
     if (!session || session.user.deletedAt || !session.user.phoneVerified) return null;
+    // Hesap silme ile yarışmasın: silme bitene kadar bekler, silindiyse token vermez.
+    if (!await lockActiveUser(tx, session.user.id)) return null;
 
     // A concurrent request can read the same row, but only one transaction can delete it.
     const consumed = await tx.refreshSession.deleteMany({ where: { digest } });

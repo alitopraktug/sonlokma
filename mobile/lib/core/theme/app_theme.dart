@@ -30,6 +30,23 @@ abstract final class AppTheme {
     );
   }
 
+  /// Gövde Inter; başlıklar ve kart başlıkları Bricolage Grotesque (sıkı harf aralığıyla).
+  static TextTheme textTheme(Brightness b) {
+    final base = ThemeData(useMaterial3: true, brightness: b, fontFamily: AppFonts.body).textTheme;
+    TextStyle display(TextStyle? s, FontWeight w, double spacing) =>
+        s!.copyWith(fontFamily: AppFonts.display, fontWeight: w, letterSpacing: spacing);
+    return base.copyWith(
+      displayLarge: display(base.displayLarge, FontWeight.w800, -1.5),
+      displayMedium: display(base.displayMedium, FontWeight.w800, -1.2),
+      displaySmall: display(base.displaySmall, FontWeight.w700, -1),
+      headlineLarge: display(base.headlineLarge, FontWeight.w700, -0.8),
+      headlineMedium: display(base.headlineMedium, FontWeight.w700, -0.6),
+      headlineSmall: display(base.headlineSmall, FontWeight.w700, -0.5),
+      titleLarge: display(base.titleLarge, FontWeight.w700, -0.4),
+      titleMedium: display(base.titleMedium, FontWeight.w700, -0.2),
+    );
+  }
+
   static ThemeData _base(Brightness b) {
     final p = AppPalette.of(b);
     final s = scheme(b);
@@ -40,6 +57,8 @@ abstract final class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: s,
+      fontFamily: AppFonts.body,
+      textTheme: textTheme(b),
       scaffoldBackgroundColor: p.cream,
       appBarTheme: AppBarTheme(backgroundColor: p.cream, foregroundColor: p.olive, elevation: 0),
       cardTheme: CardThemeData(

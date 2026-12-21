@@ -1,3 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package_connection.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,7 +10,7 @@ import '../navigation/business_destination.dart';
 import 'widgets/business_package_list.dart';
 import 'widgets/business_section.dart';
 
-/// Mockup 05: işletme paket paneli. Henüz veri kaynağı bağlanmadı.
+/// Mockup 05: işletme paket paneli.
 class BusinessDashboardScreen extends StatelessWidget {
   const BusinessDashboardScreen({super.key});
 
@@ -14,7 +18,14 @@ class BusinessDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) => BusinessSection(
     title: 'Paketler',
     children: [
-      const BusinessPackageList(),
+      if (context
+              .dependOnInheritedWidgetOfExactType<
+                UncontrolledProviderScope
+              >() !=
+          null)
+        const OwnerPackages()
+      else
+        const BusinessPackageList(),
       const SizedBox(height: AppSizes.space2),
       BusinessAction(
         label: 'Paket oluştur',
@@ -32,14 +43,9 @@ class BusinessDashboardScreen extends StatelessWidget {
 
 /// Sonraki işlerin rota sınırı; gerçek işlev veya sahte veri içermez.
 class BusinessPendingScreen extends StatelessWidget {
-  const BusinessPendingScreen({
-    super.key,
-    required this.title,
-    this.returnToPackages = false,
-  });
+  const BusinessPendingScreen({super.key, required this.title});
 
   final String title;
-  final bool returnToPackages;
 
   @override
   Widget build(BuildContext context) => BusinessSection(
@@ -49,13 +55,6 @@ class BusinessPendingScreen extends StatelessWidget {
         title: 'Henüz kullanılamıyor',
         message: 'Bu bölüm sonraki geliştirme aşamasında hazırlanacak.',
       ),
-      if (returnToPackages) ...[
-        const SizedBox(height: AppSizes.space2),
-        BusinessAction(
-          label: 'Paketlere dön',
-          onPressed: () => context.go(BusinessDestination.packages.path),
-        ),
-      ],
     ],
   );
 }

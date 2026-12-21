@@ -1,0 +1,10 @@
+# Optional file-based Firebase ADC for staging hosts without workload identity.
+services:
+  backend:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase-adc
+    secrets:
+      - firebase-adc
+secrets:
+  firebase-adc:
+    file: ${FCM_CREDENTIALS_FILE:?Set a protected Firebase ADC JSON path}

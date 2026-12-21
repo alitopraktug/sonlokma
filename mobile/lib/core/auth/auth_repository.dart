@@ -12,15 +12,22 @@ class AppUser {
     required this.name,
     required this.role,
     this.email,
+    this.loginEmail,
   });
 
   final String id;
 
-  /// E.164 (ör. +905321234567).
+  /// E.164 (ör. +905321234567). E-postayla açılan hesapta boş.
   final String phone;
   final String name;
   final UserRole role;
   final String? email;
+
+  /// Kodla doğrulanmış giriş e-postası. Profildeki [email] alanından bağımsızdır.
+  final String? loginEmail;
+
+  /// Profilde gösterilecek giriş bilgisi.
+  String get identity => loginEmail ?? phone;
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String,
@@ -28,6 +35,7 @@ class AppUser {
         name: (j['name'] as String?) ?? '',
         role: UserRole.values.byName(j['role'] as String),
         email: j['email'] as String?,
+        loginEmail: j['loginEmail'] as String?,
       );
 }
 
@@ -44,14 +52,18 @@ class AuthRepository {
   final ApiClient _api;
   final TokenStorage _storage;
 
+  /// Kontrat tam olarak bir kimlik ister. Telefon E.164 olduğu için "@" içermez.
+  static Map<String, String> _identity(String value) =>
+      {value.contains('@') ? 'email' : 'phone': value};
+
   /// POST /auth/otp/send — 204. 429 OTP_RATE_LIMITED → ApiError.
-  Future<void> sendOtp(String phone) =>
-      _api.post<dynamic>('/auth/otp/send', data: {'phone': phone}, skipAuth: true);
+  Future<void> sendOtp(String identity) =>
+      _api.post<dynamic>('/auth/otp/send', data: _identity(identity), skipAuth: true);
 
   /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu; [role] yalnız
   /// ilk kayıtta dikkate alınır (CUSTOMER veya BUSINESS, varsayılan CUSTOMER).
   Future<OtpResult> verifyOtp({
-    required String phone,
+    required String identity,
     required String code,
     String? name,
     bool? kvkkAccepted,
@@ -60,7 +72,7 @@ class AuthRepository {
     final res = await _api.post<Map<String, dynamic>>(
       '/auth/otp/verify',
       data: {
-        'phone': phone,
+        ..._identity(identity),
         'code': code,
         if (name != null) 'name': name,
         if (kvkkAccepted != null) 'kvkkAccepted': kvkkAccepted,
@@ -69,6 +81,7 @@ class AuthRepository {
       skipAuth: true,
     );
     await _storage.save(TokenPair.fromJson(res));
+    beginSession();
     return OtpResult(
       user: AppUser.fromJson(res['user'] as Map<String, dynamic>),
       isNewUser: res['isNewUser'] as bool? ?? false,
@@ -79,13 +92,63 @@ class AuthRepository {
   Future<AppUser?> restoreSession() async {
     if (await _storage.readRefreshToken() == null) return null;
     final me = await _api.get<Map<String, dynamic>>('/users/me');
+    beginSession();
     return AppUser.fromJson(me);
   }
 
-  Future<void> registerDeviceToken(String fcmToken) =>
-      _api.post<dynamic>('/users/me/device-token', data: {'fcmToken': fcmToken});
+  // ── Cihaz kaydı (push) ──────────────────────────────────────────────
+  // Her oturumun numarası vardır. Çıkış başlar başlamaz kapı senkron kapanır; eski oturumdan
+  // gelen geç bir kayıt (geciken getToken, token yenilemesi) yeni oturumda kabul edilmez.
 
-  Future<void> logout() => _storage.clear();
+  int _session = 0;
+  bool _accepting = true;
+  final _pending = <Future<void>>{};
+
+  /// Bu oturumda sunucuya kaydedilen token'lar; çıkışta hepsi silinmeye çalışılır.
+  final _registered = <String>{};
+
+  /// Şu anki oturumun numarası. Kayıt isteği bu numarayla gönderilir.
+  int get sessionId => _session;
+
+  /// Giriş ya da oturum geri yükleme başarılı olunca çağrılır.
+  void beginSession() {
+    _session++;
+    _accepting = true;
+  }
+
+  /// [session] verilirse yalnız o oturum hâlâ açıksa gönderilir.
+  Future<void> registerDeviceToken(String fcmToken, {int? session}) {
+    if (!_accepting || (session != null && session != _session)) return Future.value();
+    final registration = _register(fcmToken);
+    final done = registration.then<void>((_) {}, onError: (_) {});
+    _pending.add(done);
+    done.whenComplete(() => _pending.remove(done));
+    return registration;
+  }
+
+  Future<void> _register(String fcmToken) async {
+    await _api.post<dynamic>('/users/me/device-token', data: {'token': fcmToken});
+    _registered.add(fcmToken);
+  }
+
+  /// Çıkış sırası: (1) kayıt kapısı senkron kapanır, (2) sürmekte olan tüm kayıtlar beklenir,
+  /// (3) bu oturumda kaydedilen her token silinmeye çalışılır (erişim token'ı hâlâ geçerliyken),
+  /// (4) oturum temizlenir. Silme ağ hatası verebilir; o durumda kaydın silindiği varsayılmaz,
+  /// ama FCM token'ı da PushRegistration.signedOut ile geçersiz kılınır ve aynı cihazda
+  /// sonraki girişte backend upsert'i kaydı yeni kullanıcıya taşır.
+  Future<void> logout() async {
+    _accepting = false;
+    _session++;
+    await Future.wait(_pending.toList());
+    final tokens = _registered.toList();
+    _registered.clear();
+    for (final token in tokens) {
+      try {
+        await _api.delete<dynamic>('/users/me/device-token', data: {'token': token});
+      } catch (_) {/* bkz. yukarıdaki not */}
+    }
+    await _storage.clear();
+  }
 }
 
 final authRepositoryProvider = Provider<AuthRepository>(

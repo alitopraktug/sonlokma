@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,12 +12,17 @@ import 'package:sonlokma/core/network/api_error.dart';
 class FakeBackend implements HttpClientAdapter {
   int refreshCalls = 0;
   bool refreshFails = false;
+  final seen = <String>[];
+  Future<void> Function()? beforeRefresh;
+  Future<void> Function()? before401;
 
   @override
   Future<ResponseBody> fetch(RequestOptions o, Stream<Uint8List>? _, Future<void>? __) async {
     await Future<void>.delayed(const Duration(milliseconds: 20)); // eşzamanlılığı zorla
+    seen.add('${o.path} ${o.headers['Authorization']}');
     if (o.path == '/auth/refresh') {
       refreshCalls++;
+      await beforeRefresh?.call();
       if (refreshFails) return _json(401, {'statusCode': 401, 'error': 'UNAUTHORIZED', 'message': 'x'});
       return _json(200, {'accessToken': 'fresh', 'refreshToken': 'new-refresh'});
     }
@@ -24,6 +30,7 @@ class FakeBackend implements HttpClientAdapter {
       return _json(409, {'statusCode': 409, 'error': 'OUT_OF_STOCK', 'message': 'Paket tükendi'});
     }
     if (o.headers['Authorization'] != 'Bearer fresh') {
+      await before401?.call();
       return _json(401, {'statusCode': 401, 'error': 'UNAUTHORIZED', 'message': 'expired'});
     }
     return _json(200, {'ok': true, 'path': o.path});
@@ -100,5 +107,71 @@ void main() {
       throwsA(isA<ApiError>()),
     );
     expect(backend.refreshCalls, 0);
+  });
+
+  group('hesap değişince eski oturumun isteği', () {
+    test('401 beklerken başka hesap girdiyse onun token\'ıyla tekrar denenmez, oturum düşmez', () async {
+      backend.before401 = () async {
+        await storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh'));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(backend.seen.where((r) => r.contains('B-access')), isEmpty);
+      expect(backend.refreshCalls, 0);
+      expect(expiredCount, 0);
+      expect(storage.access, 'B-access');
+    });
+
+    test('yenileme sürerken hesap değiştiyse eski token\'lar yazılmaz, tekrar denenmez', () async {
+      backend.beforeRefresh = () async {
+        await storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh'));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, 'B-access');
+      expect(storage.refresh, 'B-refresh');
+      expect(backend.seen.where((r) => r.contains('fresh') && r.startsWith('/me')), isEmpty);
+      expect(expiredCount, 0);
+    });
+
+    test('yenileme sürerken çıkış yapıldıysa eski token\'lar geri yazılmaz', () async {
+      backend.beforeRefresh = storage.clear;
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, isNull);
+      expect(storage.refresh, isNull);
+    });
+
+    test('access ve refresh okuması arasında B girerse B\'nin refresh token\'ı kullanılmaz', () async {
+      // Okumalar arasına gecikme: B'nin girişi tam bu aralığa denk gelsin.
+      storage.delay = () => Future<void>.delayed(const Duration(milliseconds: 5));
+      backend.before401 = () async {
+        // 401 dönmeden hemen önce B giriş yapmaya başlar (beklenmez).
+        unawaited(storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh')));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(backend.seen.where((r) => r.contains('B-')), isEmpty);
+      expect(backend.refreshCalls, 0);
+      expect(storage.access, 'B-access');
+      expect(storage.refresh, 'B-refresh');
+      expect(expiredCount, 0);
+    });
+
+    test('yenileme yanıtı ile yazma arasında B girerse A\'nın yeni token\'ları yazılmaz', () async {
+      storage.delay = () => Future<void>.delayed(const Duration(milliseconds: 5));
+      backend.beforeRefresh = () async {
+        unawaited(storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh')));
+      };
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, 'B-access');
+      expect(storage.refresh, 'B-refresh');
+      expect(backend.seen.where((r) => r == '/me Bearer fresh'), isEmpty);
+    });
+
+    test('A\'nın yenilemesi başarısız olurken B girdiyse B oturumu silinmez', () async {
+      backend.refreshFails = true;
+      backend.beforeRefresh = () =>
+          storage.save(const TokenPair(accessToken: 'B-access', refreshToken: 'B-refresh'));
+      await expectLater(api.get<dynamic>('/me'), throwsA(anything));
+      expect(storage.access, 'B-access');
+      expect(expiredCount, 0);
+    });
   });
 }

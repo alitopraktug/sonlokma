@@ -8,7 +8,7 @@ import 'widgets/neighborhood_sheet.dart';
 import 'widgets/package_list_view.dart';
 import 'widgets/package_map_view.dart';
 
-enum _Mode { map, list }
+enum _Mode { list, map }
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -18,7 +18,7 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 }
 
 class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBindingObserver {
-  _Mode _mode = _Mode.map;
+  _Mode _mode = _Mode.list; // açılışta vitrin; harita bir dokunuş uzakta
   bool _bannerDismissed = false;
 
   @override
@@ -61,8 +61,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
         title: SegmentedButton<_Mode>(
           showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: _Mode.map, icon: Icon(Icons.map_outlined), label: Text('Harita')),
             ButtonSegment(value: _Mode.list, icon: Icon(Icons.list), label: Text('Liste')),
+            ButtonSegment(value: _Mode.map, icon: Icon(Icons.map_outlined), label: Text('Harita')),
           ],
           selected: {_mode},
           onSelectionChanged: (s) => setState(() => _mode = s.first),
@@ -81,6 +81,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
       ),
       body: Column(
         children: [
+          if (_mode == _Mode.map)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Align(
@@ -125,7 +126,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> with WidgetsBin
             // IndexedStack: geçişte harita yeniden oluşturulmaz, kamera konumu korunur.
             child: IndexedStack(
               index: _mode.index,
-              children: const [PackageMapView(), PackageListView()],
+              children: const [PackageListView(), PackageMapView()],
             ),
           ),
         ],

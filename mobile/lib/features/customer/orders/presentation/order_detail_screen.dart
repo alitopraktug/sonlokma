@@ -7,8 +7,8 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../domain/order.dart';
+import 'order_cards.dart';
 import 'orders_providers.dart';
-import 'orders_screen.dart' show StatusIcon;
 import 'resume_payment_button.dart';
 
 /// PICKUP_REMINDER bildirimi buraya açılır.
@@ -35,7 +35,7 @@ class OrderDetailScreen extends ConsumerWidget {
           child: ListView(padding: const EdgeInsets.all(16), children: [
             ListTile(
               leading: StatusIcon(o.status),
-              title: Text(o.status.label, style: Theme.of(context).textTheme.titleMedium),
+              title: Text(statusText(o), style: Theme.of(context).textTheme.titleMedium),
             ),
             ListTile(title: const Text('Paket'), subtitle: Text(o.packageTitle ?? '—')),
             if (o.businessName != null)
@@ -49,7 +49,13 @@ class OrderDetailScreen extends ConsumerWidget {
             if (o.pickedUpAt != null)
               ListTile(title: const Text('Teslim alındı'), subtitle: Text(df.format(o.pickedUpAt!))),
             const SizedBox(height: 16),
-            if (o.status == OrderStatus.PAID)
+            if (o.status == OrderStatus.PAID && o.type == OrderType.DONATION)
+              const Text(
+                'Teşekkürler! Bağışın askıya asıldı; ihtiyacı olan biri ücretsiz alacak.',
+                key: Key('donation_thanks'),
+                textAlign: TextAlign.center,
+              ),
+            if (isAwaitingPickup(o))
               FilledButton.icon(
                 onPressed: () => context.push(Routes.orderQr(o.id)),
                 icon: const Icon(Icons.qr_code_2),

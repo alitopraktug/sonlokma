@@ -3,8 +3,6 @@
 ## Kurulum
 ```powershell
 cd mobile
-flutter create --org com.sonlokma --project-name sonlokma .   # android/ios klasörlerini üretir, mevcut dosyaları korur
-Remove-Item test/widget_test.dart                             # flutter create'in örnek testi
 flutter pub get
 dart run build_runner build                                   # freezed / json kodunu üretir
 flutter analyze
@@ -19,10 +17,12 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1   # gerçek b
 ```
 
 ## Platform ayarları
-**Google Maps anahtarı (koda gömülmez):**
-- `android/app/build.gradle` → `defaultConfig { manifestPlaceholders += [MAPS_API_KEY: System.getenv("GOOGLE_MAPS_API_KEY") ?: ""] }`
-- `AndroidManifest.xml` → `<meta-data android:name="com.google.android.geo.API_KEY" android:value="${MAPS_API_KEY}"/>`
-- Konum izni: `ACCESS_COARSE_LOCATION` + `ACCESS_FINE_LOCATION` (Android), `NSLocationWhenInUseUsageDescription` (iOS)
+**Android:** `android/` klasörü repodadır. `ios/` henüz yok; Mac'te `flutter create --org com.truncgil --project-name sonlokma --platforms=ios .` ile üretilir (konum için `NSLocationWhenInUseUsageDescription`, QR okutma için `NSCameraUsageDescription` gerekir).
+
+- Harita OpenStreetMap karolarıyla (`flutter_map`) çizilir, API anahtarı gerekmez. Haritada "© OpenStreetMap" yazısı kalmalı; kullanıcı artarsa karo adresi `osm_tiles.dart` içinden ücretli ya da kendi sunucumuzla değiştirilir.
+- Mağaza imzası `android/key.properties` dosyasından gelir (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; commit edilmez). Dosya yoksa paket debug anahtarıyla imzalanır ve mağazaya yüklenemez.
+
+**Telefonda deneme (yerel kurulum gerekmez):** GitHub → Actions → **android** → Run workflow, sunucu adresini yaz. Biten çalışmanın altındaki `sonlokma-apk` dosyasını telefona yükle.
 
 **Firebase (push):** `flutterfire configure` → `android/app/google-services.json`. Dosya yoksa uygulama
 bildirimsiz çalışır (çökmez).
@@ -30,7 +30,7 @@ bildirimsiz çalışır (çökmez).
 **Testler:**
 ```powershell
 flutter test                                          # unit + widget
-flutter test integration_test/purchase_flow_test.dart # emülatör açıkken
+flutter test integration_test/customer_flows_test.dart # emülatör açıkken
 ```
 
 Konum yoksa varsayılan merkez: `--dart-define=DEFAULT_LAT=.. --dart-define=DEFAULT_LNG=..`

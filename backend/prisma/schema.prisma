@@ -81,6 +81,8 @@ model User {
   sessions       RefreshSession[]
   businesses     Business[]
   orders         Order[]
+  pushDevices    PushDevice[]
+  adminBusinessDecisions AdminBusinessDecision[]
 }
 
 model Neighborhood {
@@ -109,9 +111,21 @@ model Business {
   status         BusinessStatus  @default(PENDING)
   packages       Package[]
   suspendedMeals SuspendedMeal[]
+  adminDecision AdminBusinessDecision?
 
   @@index([ownerId])
   @@index([neighborhoodId, status])
+}
+
+model AdminBusinessDecision {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId        String         @db.Uuid
+  actor          User           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  businessId     String         @unique @db.Uuid
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  previousStatus BusinessStatus
+  nextStatus     BusinessStatus
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
 }
 
 model Package {
@@ -138,6 +152,7 @@ model Package {
 }
 
 model Order {
+  qrTickets QrTicket[]
   id                   String          @id @default(uuid()) @db.Uuid
   userId               String          @db.Uuid
   user                 User            @relation(fields: [userId], references: [id], onDelete: Restrict)
@@ -146,13 +161,17 @@ model Order {
   type                 OrderType
   quantity             Int
   totalPrice           Int
+  originalUnitPrice    Int?
   status               OrderStatus
   idempotencyKey       String          @db.Uuid
   reservationExpiresAt DateTime        @db.Timestamptz(3)
   pickedUpAt           DateTime?       @db.Timestamptz(3)
   createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  paymentAttempts       PaymentAttempt[]
   donatedMeals         SuspendedMeal[] @relation("Donation")
   claimedMeal          SuspendedMeal?  @relation("Claim")
+  claimNotifications   ClaimNotification[]
+  pickupNotifications  PickupNotification[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -191,4 +210,120 @@ model RefreshSession {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime @db.Timestamptz(3)
   @@index([userId])
+}
+
+model PushDevice {
+  id            String              @id @default(uuid()) @db.Uuid
+  token         String              @unique
+  userId        String              @db.Uuid
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notifications ClaimNotification[]
+  pickupNotifications PickupNotification[]
+
+  @@index([userId])
+}
+
+model ClaimNotification {
+  id           String     @id @default(uuid()) @db.Uuid
+  claimOrderId String     @db.Uuid
+  claimOrder   Order      @relation(fields: [claimOrderId], references: [id], onDelete: Cascade)
+  deviceId     String     @db.Uuid
+  device       PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  recipientId  String     @db.Uuid
+  availableAt  DateTime   @default(now()) @db.Timestamptz(3)
+  attempts     Int        @default(0)
+  leaseId      String?    @db.Uuid
+
+  @@unique([claimOrderId, deviceId])
+  @@index([availableAt, id])
+  @@index([deviceId])
+}
+
+model PickupNotification {
+  id          String     @id @default(uuid()) @db.Uuid
+  orderId     String     @db.Uuid
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  deviceId    String     @db.Uuid
+  device      PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  recipientId String     @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  availableAt DateTime   @default(now()) @db.Timestamptz(3)
+  attempts    Int        @default(0)
+  leaseId     String?    @db.Uuid
+
+  @@unique([orderId, deviceId])
+  @@index([availableAt, id])
+  @@index([deviceId])
+}
+
+enum PaymentAttemptState {
+  INITIALIZING
+  OPEN
+  FAILED
+  APPLIED
+  REVERSAL_REQUIRED
+}
+
+enum PaymentReversalState {
+  REQUIRED
+  IN_PROGRESS
+  REVIEW
+  SUCCEEDED
+  FAILED
+}
+
+model PaymentAttempt {
+  id           String              @id @default(uuid()) @db.Uuid
+  orderId      String              @db.Uuid
+  order        Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  state        PaymentAttemptState @default(INITIALIZING)
+  amountKurus  Int
+  tokenDigest  String?             @unique @db.Char(64)
+  paymentId    String?             @unique @db.VarChar(128)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  items        PaymentItem[]
+  reversal     PaymentReversal?
+
+  // The SQL migration guarantees one INITIALIZING or OPEN attempt per order.
+  @@index([orderId])
+}
+
+model PaymentItem {
+  paymentTransactionId String         @id @db.VarChar(128)
+  attemptId            String         @db.Uuid
+  attempt              PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  itemId               String         @db.VarChar(128)
+  amountKurus          Int
+
+  @@index([attemptId])
+}
+
+model PaymentReversal {
+  attemptId String               @id @db.Uuid
+  attempt   PaymentAttempt       @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  state     PaymentReversalState @default(REQUIRED)
+  createdAt DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([state])
+}
+
+model QrTicket {
+  id              String    @id @default(uuid()) @db.Uuid
+  orderId         String    @db.Uuid
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tokenDigest     String    @unique @db.Char(64)
+  shortCodeDigest String    @unique @db.Char(64)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+  usedAt          DateTime? @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([expiresAt])
+}
+
+model QrVerificationLimit {
+  userId      String   @id @db.Uuid
+  windowStart DateTime @db.Timestamptz(3)
+  attempts    Int      @default(0)
 }

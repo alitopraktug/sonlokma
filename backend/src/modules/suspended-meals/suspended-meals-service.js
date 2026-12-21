@@ -47,7 +47,7 @@ export function claimMeal(db, { userId, businessId, idempotencyKey }, clock) {
     if (!pack) return empty();
 
     const [meal] = await tx.$queryRaw`
-      SELECT id FROM "SuspendedMeal"
+      SELECT id, "donationOrderId" FROM "SuspendedMeal"
       WHERE "businessId" = ${businessId}::uuid AND status = 'AVAILABLE'
       ORDER BY "createdAt", id
       LIMIT 1
@@ -65,6 +65,22 @@ export function claimMeal(db, { userId, businessId, idempotencyKey }, clock) {
       where: { id: meal.id },
       data: { status: 'CLAIMED', claimOrderId: order.id, claimedAt: now }
     });
+    // Keep device rows alive until the notification foreign keys have been inserted.
+    const devices = await tx.$queryRaw`
+      SELECT device.id, device."userId"
+      FROM "PushDevice" AS device
+      JOIN "User" AS donor ON donor.id = device."userId"
+      JOIN "Order" AS donation ON donation."userId" = donor.id
+      WHERE donation.id = ${meal.donationOrderId}::uuid AND donor."deletedAt" IS NULL
+      FOR KEY SHARE OF device
+    `;
+    if (devices.length > 0) {
+      await tx.claimNotification.createMany({
+        data: devices.map(device => ({
+          claimOrderId: order.id, deviceId: device.id, recipientId: device.userId
+        }))
+      });
+    }
     return { status: 201, body: order };
   }, { isolationLevel: 'ReadCommitted' });
 }
