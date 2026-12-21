@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { startCheckout } from '../src/modules/payments/checkout-service.js';
-import { processPaymentToken } from '../src/modules/payments/payment-store.js';
+import { processPaymentToken, reservePaymentAttempt } from '../src/modules/payments/payment-store.js';
 
 const input = { userId: randomUUID(), orderId: randomUUID(), amountKurus: 1 };
 const profile = {
   buyer: { id: input.userId }, billingAddress: { address: 'Test' },
   shippingAddress: { address: 'Test' }, amountKurus: 2
 };
-function fixture() {
+function fixture(remaining = 300000) {
   const now = new Date();
-  const end = new Date(+now + 300000);
+  const end = new Date(+now + remaining);
   const pack = { id: randomUUID(), title: 'Test', pickupEnd: end };
   const order = { id: input.orderId, userId: input.userId, packageId: pack.id, package: pack,
     type: 'PURCHASE', status: 'PENDING_PAYMENT', totalPrice: 1875, quantity: 1, reservationExpiresAt: end };
@@ -183,4 +183,19 @@ test('profile email alone cannot authorize a demo checkout', async t => {
     initialize: () => assert.fail('unverified profile reached provider')
   }), { code: 'CHECKOUT_UNAVAILABLE' });
   assert.ok(checked);
+});
+
+test('only enabled demo transfers can start in the final two minutes', async t => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'demo', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  for (const seconds of [121, 120, 119, 1, 0, -1]) {
+    for (const method of ['BANK_TRANSFER', 'CARD']) {
+      const { db, order } = fixture(seconds * 1000);
+      order.paymentMethod = method;
+      const promise = reservePaymentAttempt(db, { ...input, paymentMethod: method });
+      if (seconds > (method === 'CARD' ? 120 : 0)) await promise;
+      else await assert.rejects(promise, { code: 'CHECKOUT_UNAVAILABLE' });
+    }
+  }
 });
