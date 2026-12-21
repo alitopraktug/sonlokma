@@ -200,3 +200,77 @@ test('only enabled demo transfers can start in the final two minutes', async t =
     }
   }
 });
+
+function demoBank(t) {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...saved, APP_ENV: 'demo', DEMO_BANK_TRANSFER_ENABLED: 'true' };
+  const { db, order } = fixture();
+  order.paymentMethod = 'BANK_TRANSFER';
+  const token = randomUUID();
+  const result = { token, paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/?token=' + token,
+    reusableUntil: Date.now() + 60000 };
+  let calls = 0;
+  const start = (initialize = () => result) => startCheckout(db, { ...input,
+    paymentMethod: order.paymentMethod }, profile, { initialize: () => { calls++; return initialize(); } });
+  return { db, order, result, start, calls: () => calls };
+}
+
+test('authorized reopening uses the same open transfer and no second initialization', async t => {
+  const { start, calls, result } = demoBank(t);
+  const page = await start();
+  assert.equal(page.paymentPageUrl, result.paymentPageUrl);
+  assert.deepEqual(await start(), page);
+  assert.equal(calls(), 1);
+});
+
+for (const status of ['PAID', 'CANCELLED', 'EXPIRED']) {
+  test('no resume after ' + status, async t => {
+    const { start, order, calls } = demoBank(t);
+    await start();
+    order.status = status;
+    await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+    assert.equal(calls(), 1);
+  });
+}
+
+for (const reason of ['missing', 'http', 'lookalike', 'credentials', 'different token', 'expired']) {
+  test('reject unsafe bank page: ' + reason, async t => {
+    const { start, result, calls } = demoBank(t);
+    const url = result.paymentPageUrl;
+    if (reason === 'missing') delete result.paymentPageUrl;
+    if (reason === 'http') result.paymentPageUrl = url.replace('https:', 'http:');
+    if (reason === 'lookalike') result.paymentPageUrl = url.replace('.com', '.com.example.org');
+    if (reason === 'credentials') result.paymentPageUrl = url.replace('//', '//a:b@');
+    if (reason === 'different token') result.paymentPageUrl = url + 'x';
+    if (reason === 'expired') result.reusableUntil = Date.now() - 1;
+    await assert.rejects(start(), { code: reason === 'expired' ? 'CHECKOUT_UNAVAILABLE' : 'IYZICO_UNAVAILABLE' });
+    await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+    assert.equal(calls(), 1);
+  });
+}
+
+test('no reuse without provider authorization, even for a valid URL', async t => {
+  const { result, start, calls } = demoBank(t);
+  delete result.reusableUntil;
+  await start();
+  await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls(), 1);
+});
+
+test('expiry during initialization keeps callback binding but withholds the page', async t => {
+  const { result, order, start, db } = demoBank(t);
+  await assert.rejects(start(() => {
+    order.reservationExpiresAt = new Date(0);
+    return result;
+  }), { code: 'CHECKOUT_UNAVAILABLE' });
+  assert.equal((await db.paymentAttempt.findFirst()).state, 'OPEN');
+  await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+});
+
+test('timeout leaves one initializing attempt and no retry handoff', async t => {
+  const { start, calls } = demoBank(t);
+  await assert.rejects(start(() => { throw Error('timeout'); }), { code: 'IYZICO_UNAVAILABLE' });
+  await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
+  assert.equal(calls(), 1);
+});
