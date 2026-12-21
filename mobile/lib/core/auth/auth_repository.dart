@@ -27,7 +27,10 @@ class AppUser {
   final String? loginEmail;
 
   /// Profilde gösterilecek giriş bilgisi.
-  String get identity => loginEmail ?? phone;
+  String get identity => (loginEmail ?? '').isEmpty ? phone : loginEmail!;
+
+  /// Giriş kimliği e-posta mı? Telefon E.164 olduğu için "@" içermez.
+  static bool isEmailIdentity(String value) => value.contains('@');
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String,
@@ -52,9 +55,9 @@ class AuthRepository {
   final ApiClient _api;
   final TokenStorage _storage;
 
-  /// Kontrat tam olarak bir kimlik ister. Telefon E.164 olduğu için "@" içermez.
+  /// Kontrat tam olarak bir kimlik ister.
   static Map<String, String> _identity(String value) =>
-      {value.contains('@') ? 'email' : 'phone': value};
+      {AppUser.isEmailIdentity(value) ? 'email' : 'phone': value};
 
   /// POST /auth/otp/send — 204. 429 OTP_RATE_LIMITED → ApiError.
   Future<void> sendOtp(String identity) =>

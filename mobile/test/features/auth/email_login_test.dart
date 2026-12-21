@@ -121,5 +121,8 @@ void main() {
     });
     expect(user.phone, '');
     expect(user.identity, _email);
+    const byPhone = AppUser(
+        id: 'u2', name: 'Ali', role: UserRole.CUSTOMER, phone: '+905321234567', loginEmail: '');
+    expect(byPhone.identity, '+905321234567');
   });
 }
