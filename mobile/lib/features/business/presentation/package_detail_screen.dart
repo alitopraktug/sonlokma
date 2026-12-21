@@ -8,6 +8,7 @@ import '../../../core/utils/formatters.dart';
 import '../package_form/domain/package_form_validation.dart';
 import '../package_form/domain/package_options.dart';
 import 'managed_package.dart';
+import 'package_edit_controller.dart';
 import 'widgets/business_section.dart';
 
 class PackageDetailScreen extends ConsumerStatefulWidget {
@@ -21,17 +22,7 @@ class PackageDetailScreen extends ConsumerStatefulWidget {
 class _DetailState extends ConsumerState<PackageDetailScreen> {
   ManagedPackage get item => widget.package;
   final form = GlobalKey<FormState>();
-  late String title = item.title;
-  late String normal = ManagedPackage.lira(item.original);
-  late String sale = ManagedPackage.lira(item.price);
-  late String units = item.quantity.toString();
-  late String content = item.hints.join('\n');
-  late String image = item.photo ?? '';
-  late bool accepts = item.suspendable;
-  late PackageCategory kind = item.category;
-  late final selected = {...item.allergens};
-  late DateTime from = item.start;
-  late DateTime until = item.end;
+  late final draft = PackageEditController(item);
   bool editing = false;
   bool busy = false;
   bool reload = false;
@@ -41,7 +32,8 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
     if (busy || reload) return;
     if (!remove) {
       if (!form.currentState!.validate()) return;
-      if (!until.isAfter(from) || !until.isAfter(DateTime.now())) {
+      if (!draft.until.isAfter(draft.from) ||
+          !draft.until.isAfter(DateTime.now())) {
         setState(
           () =>
               message = 'Teslim bitişi başlangıçtan sonra ve gelecekte olmalı.',
@@ -82,34 +74,19 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
       if (remove) {
         await item.remove(api);
       } else {
-        await item.update(
-          api,
-          name: title,
-          normal: normal,
-          sale: sale,
-          units: units,
-          acceptsDonations: accepts,
-          kind: kind,
-          selected: selected,
-          content: content
-              .split('\n')
-              .map((line) => line.trim())
-              .where((line) => line.isNotEmpty)
-              .toList(),
-          image: image,
-          from: from,
-          until: until,
-        );
+        await draft.save(api);
       }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
       setState(() {
         busy = false;
-        reload = error is! ApiError || error.statusCode != 400;
+        reload = PackageEditController.needsRefresh(error);
         message = reload
             ? 'İşlem doğrulanamadı. Tekrar denemeden önce listeyi yenile.'
-            : 'Stok veya teslim bilgilerini kontrol et. Ayrılmış adet değişmiş olabilir.';
+            : error is ApiError && error.statusCode == 400
+            ? 'Stok veya teslim bilgilerini kontrol et. Ayrılmış adet değişmiş olabilir.'
+            : 'İşlem doğrulanamadı. Listeyi kontrol et veya yeniden dene.';
       });
     }
   }
@@ -120,7 +97,7 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
       turkey(value).toIso8601String().substring(0, 16).replaceFirst('T', ' ');
 
   Future<void> changeTime(bool start) async {
-    final current = turkey(start ? from : until);
+    final current = turkey(start ? draft.from : draft.until);
     final today = PackageFormValidation.turkeyToday();
     final day = DateTime(current.year, current.month, current.day);
     final date = await showDatePicker(
@@ -142,9 +119,9 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
       );
       setState(() {
         if (start) {
-          from = next;
+          draft.from = next;
         } else {
-          until = next;
+          draft.until = next;
         }
       });
     }
@@ -190,46 +167,48 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
                       item.title,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    Text('${kind.label} · ${item.quantity} paket'),
+                    Text('${draft.kind.label} · ${item.quantity} paket'),
                     Text(
                       'Normal ${Fmt.kurus(item.original)} · Satış ${Fmt.kurus(item.price)}',
                     ),
-                    Text('${stamp(from)} – ${stamp(until)} (Türkiye)'),
-                    Text(accepts ? 'Askıya açık' : 'Askıya kapalı'),
-                    if (content.isNotEmpty) Text(content),
                     Text(
-                      selected.isEmpty
+                      '${stamp(draft.from)} – ${stamp(draft.until)} (Türkiye)',
+                    ),
+                    Text(draft.accepts ? 'Askıya açık' : 'Askıya kapalı'),
+                    if (draft.content.isNotEmpty) Text(draft.content),
+                    Text(
+                      draft.selected.isEmpty
                           ? 'Alerjen bilgisi yok'
-                          : selected.map((a) => a.label).join(', '),
+                          : draft.selected.map((a) => a.label).join(', '),
                     ),
                   ] else ...[
                     field(
                       'Başlık',
-                      title,
-                      (v) => title = v,
+                      draft.title,
+                      (v) => draft.title = v,
                       validate: (v) =>
                           v.trim().isEmpty ? 'Başlık gerekli' : null,
                     ),
                     DropdownButtonFormField<PackageCategory>(
-                      initialValue: kind,
+                      initialValue: draft.kind,
                       items: [
                         for (final c in PackageCategory.values)
                           DropdownMenuItem(value: c, child: Text(c.label)),
                       ],
                       onChanged: (v) {
-                        if (v != null) kind = v;
+                        if (v != null) draft.kind = v;
                       },
                     ),
                     field(
                       'İçerik ipuçları (her satıra bir tane)',
-                      content,
-                      (v) => content = v,
+                      draft.content,
+                      (v) => draft.content = v,
                       lines: 3,
                     ),
                     field(
                       'Görsel URL',
-                      image,
-                      (v) => image = v,
+                      draft.image,
+                      (v) => draft.image = v,
                       validate: PackageFormValidation.photoUrlError,
                     ),
                     Wrap(
@@ -237,12 +216,12 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
                         for (final a in PackageAllergen.values)
                           FilterChip(
                             label: Text(a.label),
-                            selected: selected.contains(a),
+                            selected: draft.selected.contains(a),
                             onSelected: (on) => setState(() {
                               if (on) {
-                                selected.add(a);
+                                draft.selected.add(a);
                               } else {
-                                selected.remove(a);
+                                draft.selected.remove(a);
                               }
                             }),
                           ),
@@ -250,8 +229,8 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
                     ),
                     field(
                       'Normal fiyat (TL)',
-                      normal,
-                      (v) => normal = v,
+                      draft.normal,
+                      (v) => draft.normal = v,
                       validate: (v) =>
                           (PackageFormValidation.parseKurus(v) ?? 0) < 1
                           ? 'En az 0,01 TL olmalı.'
@@ -259,28 +238,28 @@ class _DetailState extends ConsumerState<PackageDetailScreen> {
                     ),
                     field(
                       'Satış fiyatı (TL)',
-                      sale,
-                      (v) => sale = v,
-                      validate: (v) => item.priceError(v, normal),
+                      draft.sale,
+                      (v) => draft.sale = v,
+                      validate: (v) => item.priceError(v, draft.normal),
                     ),
                     field(
                       'Toplam adet',
-                      units,
-                      (v) => units = v,
+                      draft.units,
+                      (v) => draft.units = v,
                       validate: item.quantityError,
                     ),
                     SwitchListTile(
                       title: const Text('Askıya açık'),
-                      value: accepts,
-                      onChanged: (v) => setState(() => accepts = v),
+                      value: draft.accepts,
+                      onChanged: (v) => setState(() => draft.accepts = v),
                     ),
                     TextButton(
                       onPressed: () => changeTime(true),
-                      child: Text('Başlangıç (TR) ${stamp(from)}'),
+                      child: Text('Başlangıç (TR) ${stamp(draft.from)}'),
                     ),
                     TextButton(
                       onPressed: () => changeTime(false),
-                      child: Text('Bitiş (TR) ${stamp(until)}'),
+                      child: Text('Bitiş (TR) ${stamp(draft.until)}'),
                     ),
                   ],
                   const SizedBox(height: AppSizes.space2),

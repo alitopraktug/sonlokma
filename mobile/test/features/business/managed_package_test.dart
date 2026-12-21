@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:sonlokma/core/network/api_client.dart';
+import 'package:sonlokma/core/network/api_error.dart';
+import 'package:sonlokma/features/business/presentation/package_edit_controller.dart';
 import 'package:sonlokma/features/business/presentation/managed_package.dart';
 import 'package:sonlokma/features/business/presentation/package_detail_screen.dart';
 
@@ -59,41 +61,46 @@ void main() {
     verifyZeroInteractions(api);
   });
 
-  test('PATCH sends the complete editable input without ownership or computed stock', () async {
-    final api = _Api();
-    when(
-      () =>
-          api.patch<Map<String, dynamic>>(item.path, data: any(named: 'data')),
-    ).thenAnswer((_) async => {'id': item.id});
-    await item.update(
-      api,
-      name: item.title,
-      normal: '15',
-      sale: '10,01',
-      units: '6',
-      acceptsDonations: false,
-      kind: item.category,
-      selected: item.allergens,
-      content: item.hints,
-      image: '',
-      from: item.start,
-      until: item.end,
-    );
-    final body =
-        verify(
-              () => api.patch<Map<String, dynamic>>(
-                item.path,
-                data: captureAny(named: 'data'),
-              ),
-            ).captured.single
-            as Map<String, dynamic>;
-    expect(body['price'], 1001);
-    expect(body['quantity'], 6);
-    expect(body['suspendable'], isFalse);
-    expect(body['allergens'], ['MILK']);
-    expect(body.containsKey('available'), isFalse);
-    expect(body.containsKey('businessId'), isFalse);
-  });
+  test(
+    'PATCH sends the complete editable input without ownership or computed stock',
+    () async {
+      final api = _Api();
+      when(
+        () => api.patch<Map<String, dynamic>>(
+          item.path,
+          data: any(named: 'data'),
+        ),
+      ).thenAnswer((_) async => {'id': item.id});
+      await item.update(
+        api,
+        name: item.title,
+        normal: '15',
+        sale: '10,01',
+        units: '6',
+        acceptsDonations: false,
+        kind: item.category,
+        selected: item.allergens,
+        content: item.hints,
+        image: '',
+        from: item.start,
+        until: item.end,
+      );
+      final body =
+          verify(
+                () => api.patch<Map<String, dynamic>>(
+                  item.path,
+                  data: captureAny(named: 'data'),
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(body['price'], 1001);
+      expect(body['quantity'], 6);
+      expect(body['suspendable'], isFalse);
+      expect(body['allergens'], ['MILK']);
+      expect(body.containsKey('available'), isFalse);
+      expect(body.containsKey('businessId'), isFalse);
+    },
+  );
 
   Future<void> mount(WidgetTester tester, _Api api) async {
     await tester.pumpWidget(
@@ -113,25 +120,37 @@ void main() {
     expect(find.text('Test'), findsOneWidget);
   });
 
-  testWidgets('removal requires confirmation and does not retry a timeout', (
-    tester,
-  ) async {
-    final api = _Api();
-    when(() => api.delete<void>(item.path))
-        .thenThrow(TimeoutException('offline'));
-    await mount(tester, api);
-    await tester.tap(find.text('Yayından kaldır'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Vazgeç'));
-    await tester.pumpAndSettle();
-    verifyNever(() => api.delete<void>(item.path));
-    await tester.tap(find.text('Yayından kaldır'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Kaldır'));
-    await tester.pumpAndSettle();
-    verify(() => api.delete<void>(item.path)).called(1);
-    expect(find.text('Listeyi yenile'), findsOneWidget);
+  testWidgets(
+    'removal requires confirmation and allows manual retry after timeout',
+    (tester) async {
+      final api = _Api();
+      when(
+        () => api.delete<void>(item.path),
+      ).thenThrow(TimeoutException('offline'));
+      await mount(tester, api);
+      await tester.tap(find.text('Yayından kaldır'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+      verifyNever(() => api.delete<void>(item.path));
+      await tester.tap(find.text('Yayından kaldır'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Kaldır'));
+      await tester.pumpAndSettle();
+      verify(() => api.delete<void>(item.path)).called(1);
+      expect(find.text('Yayından kaldır'), findsOneWidget);
+    },
+  );
+
+  test('only stale package responses require a refresh', () {
+    for (final status in [400, 404, 409, 500, 503, null]) {
+      final error = ApiError(code: ApiErrorCode.unknown, statusCode: status);
+      expect(
+        PackageEditController.needsRefresh(error),
+        status == 404 || status == 409,
+      );
+    }
   });
 }
