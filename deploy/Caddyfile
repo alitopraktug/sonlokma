@@ -1,0 +1,7 @@
+# Host Caddy. Set STAGING_HOST to the approved public DNS name.
+{$STAGING_HOST} {
+    header Strict-Transport-Security "max-age=86400"
+    @internal path /docs /docs/* /health
+    respond @internal 404
+    reverse_proxy 127.0.0.1:{$BACKEND_PORT:3000}
+}

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 // Router uygulamanın "composition root"u: feature ekranlarını yalnızca burada import ederiz.
 import '../../features/business/navigation/business_routes.dart';
 import '../../features/auth/presentation/otp_screen.dart';
-import '../../features/auth/presentation/phone_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
 import '../../features/customer/checkout/presentation/checkout_screen.dart';
 import '../../features/customer/discover/presentation/discover_screen.dart';
 import '../../features/customer/orders/presentation/order_detail_screen.dart';
@@ -81,13 +81,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.login,
-        builder: (_, __) => const PhoneScreen(),
+        builder: (_, __) => const LoginScreen(),
         routes: [
           GoRoute(
             path: 'otp',
-            // Telefon yoksa (ör. derin bağlantı) giriş başına dön.
+            // Telefon ya da e-posta yoksa (ör. derin bağlantı) giriş başına dön.
             redirect: (_, s) => s.extra is String ? null : Routes.login,
-            builder: (_, s) => OtpScreen(phone: s.extra! as String),
+            builder: (_, s) => OtpScreen(identity: s.extra! as String),
           ),
         ],
       ),

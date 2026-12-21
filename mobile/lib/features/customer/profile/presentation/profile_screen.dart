@@ -132,7 +132,7 @@ class _Header extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name, style: t.textTheme.headlineSmall),
-          Text(p.user.phone, style: t.textTheme.bodyMedium?.copyWith(color: palette.oliveMuted)),
+          Text(p.user.identity, style: t.textTheme.bodyMedium?.copyWith(color: palette.oliveMuted)),
         ]),
       ),
     ]);
