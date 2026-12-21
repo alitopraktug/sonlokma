@@ -22,7 +22,7 @@ class ReservationCountdown extends StatefulWidget {
   final VoidCallback onExpired;
   final DateTime Function() now;
 
-  /// Rezervasyonun toplam süresi (kontrat: 10 dk). Halkanın doluluğu için.
+  /// Rezervasyonun toplam süresi (kart 10 dk, havale 60 dk). Halkanın doluluğu için.
   final Duration total;
 
   @override

@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../discover/presentation/providers/nearby_provider.dart';
 import '../../package_detail/data/package_detail_repository_impl.dart';
+import '../../orders/presentation/orders_providers.dart';
 import 'checkout_parts.dart';
 import 'checkout_controller.dart';
 import 'payment_webview_screen.dart';
@@ -35,6 +36,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     if (url == null || !mounted) return;
     final result = await ref.read(paymentLauncherProvider)(context, url);
     if (!mounted) return;
+    final state = ref.read(checkoutControllerProvider(widget.packageId));
+    if (state is CheckoutReserved && state.order.isBankTransfer) {
+      // Havale dakikalar sürer; sayfa nasıl kapanırsa kapansın sipariş detayında beklenir.
+      ref.invalidate(myOrdersProvider);
+      context.go(Routes.orderDetail(state.order.id));
+      return;
+    }
     await _ctrl.confirmPayment(result);
   }
 
@@ -88,12 +96,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ReservationCountdown(
                     expiresAt: order.reservationExpiresAt,
                     onExpired: _ctrl.markExpired,
+                    total: order.reservationExpiresAt.difference(order.createdAt),
                   ),
                   const SizedBox(height: 24),
                   CheckoutSummary(
                       packageId: widget.packageId, quantity: order.quantity, total: order.totalPrice),
                   const SizedBox(height: 12),
-                  const PaymentTrustNote(),
+                  PaymentTrustNote(bankTransfer: order.isBankTransfer),
                 ]),
               ),
               const SizedBox(height: 12),
@@ -111,7 +120,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ? const SizedBox.square(
                         dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.lock_outline),
-                label: Text('Ödemeye geç · ${Fmt.kurus(order.totalPrice)}'),
+                label: Text(
+                    '${order.isBankTransfer ? 'Havale bilgilerini aç' : 'Ödemeye geç'} · ${Fmt.kurus(order.totalPrice)}'),
               ),
             ],
           ),
