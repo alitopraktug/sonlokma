@@ -43,11 +43,13 @@ async function checkout(t, changes, failure) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ amountKurus: 1, paymentMethod: 'BANK_TRANSFER' })
   });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
   return { status: response.status, body: await response.json(), calls };
 }
 
 for (const [name, changes, expected] of [
   ['foreign', { userId: randomUUID() }, 404],
+  ['cancelled', { status: 'CANCELLED' }, 409],
   ['paid', { status: 'PAID' }, 409],
   ['expired', { reservationExpiresAt: new Date(0) }, 409],
   ['unsupported method', { paymentMethod: 'OTHER' }, 409]
