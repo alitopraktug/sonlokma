@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,18 +11,20 @@ import '../data/profile_repository_impl.dart';
 import '../domain/profile.dart';
 
 /// Play Store, gizlilik politikasının uygulama içinden de açılabilmesini istiyor.
-final privacyPolicyUrl = Uri.parse('https://truncgil.com/privacy');
+final _privacyPolicyUrl = Uri.parse('https://truncgil.com/privacy');
 
 /// Tarayıcı açılamazsa kullanıcı adresi görüp kendisi açabilsin.
 Future<void> _openPrivacyPolicy(BuildContext context) async {
   var opened = false;
   try {
-    opened = await launchUrl(privacyPolicyUrl, mode: LaunchMode.externalApplication);
-  } catch (_) {}
+    opened = await launchUrl(_privacyPolicyUrl, mode: LaunchMode.externalApplication);
+  } on PlatformException catch (e) {
+    debugPrint('Gizlilik politikası açılamadı: ${e.code}');
+  }
   if (!opened && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       key: const Key('privacy_policy_error'),
-      content: Text('Gizlilik politikası açılamadı: ${privacyPolicyUrl.toString()}'),
+      content: Text('Gizlilik politikası açılamadı: $_privacyPolicyUrl'),
     ));
   }
 }
