@@ -16,8 +16,17 @@ services:
         case "$$RUNTIME_DB_PASSWORD" in *[!a-fA-F0-9]*) exit 1 ;; esac
         exec psql -X -h db -U sonlokma -d sonlokma_demo -f /runtime.sql
   backend:
+    volumes:
+      - ./deploy/demo-guard.mjs:/demo-guard.mjs:ro
+    command: ["node", "--import", "/demo-guard.mjs", "src/server.js"]
     environment:
       APP_ENV: demo
+      DEMO_PROJECT: ${COMPOSE_PROJECT_NAME:?}
+      DEMO_HOST: ${DEMO_HOST:?}
+      DEMO_PORT: ${BACKEND_PORT:?}
+      IYZICO_API_KEY: ${DEMO_IYZICO_API_KEY:?}
+      IYZICO_SECRET_KEY: ${DEMO_IYZICO_SECRET_KEY:?}
+      IYZICO_CALLBACK_URL: ${DEMO_IYZICO_CALLBACK_URL:?}
       EMAIL_OTP_PROVIDER: smtp
       SMTP_HOST: ${SMTP_HOST:?}
       SMTP_USER: ${SMTP_USER:?}
