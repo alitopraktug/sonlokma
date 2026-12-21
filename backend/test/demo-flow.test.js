@@ -1,12 +1,11 @@
 import express from 'express';
 import { once } from 'node:events';
 import { createCheckoutRouter } from '../src/modules/payments/checkout-routes.js';
-import { createPaymentCallbackRouter } from '../src/modules/payments/payment-callback-routes.js';
 import { assertPaymentTestDatabase } from './helpers/payment-test-db.js';
 import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { createOtpService } from '../src/modules/auth/otp-service.js';
 import { reserveOrder } from '../src/modules/orders/order-service.js';
@@ -14,12 +13,56 @@ import { startCheckout } from '../src/modules/payments/checkout-service.js';
 import { issueQrTicket } from '../src/modules/qr/qr-service.js';
 import { verifyQrTicket } from '../src/modules/qr/qr-verification.js';
 
-test('demo OTP to bank payment and pickup with one local device', async t => {
+const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
+
+async function cleanup(db, emails, keys, areaId) {
+  await db.$transaction(async tx => {
+    const users = await tx.user.findMany({
+      where: { loginEmail: { in: emails } }, select: { id: true }
+    });
+    const ids = { in: users.map(user => user.id) };
+    const orders = await tx.order.findMany({ where: { userId: ids }, select: { id: true } });
+    const orderId = { in: orders.map(order => order.id) };
+    const attempts = await tx.paymentAttempt.findMany({ where: { orderId }, select: { id: true } });
+    const attemptId = { in: attempts.map(attempt => attempt.id) };
+    await tx.pickupNotification.deleteMany({ where: { orderId } });
+    await tx.qrTicket.deleteMany({ where: { orderId } });
+    await tx.qrVerificationLimit.deleteMany({ where: { userId: ids } });
+    await tx.paymentReversal.deleteMany({ where: { attemptId } });
+    await tx.paymentItem.deleteMany({ where: { attemptId } });
+    await tx.paymentAttempt.deleteMany({ where: { orderId } });
+    await tx.order.deleteMany({ where: { id: orderId } });
+    await tx.package.deleteMany({ where: { business: { ownerId: ids } } });
+    await tx.business.deleteMany({ where: { ownerId: ids } });
+    if (areaId) await tx.neighborhood.deleteMany({ where: { id: areaId } });
+    await tx.pushDevice.deleteMany({ where: { userId: ids } });
+    await tx.refreshSession.deleteMany({ where: { userId: ids } });
+    await tx.user.deleteMany({ where: { id: ids } });
+    await tx.otpChallenge.deleteMany({ where: { phoneKey: { in: keys } } });
+  });
+}
+
+test('demo OTP to bank payment and pickup with one local device', { skip: !integration }, async t => {
   assertPaymentTestDatabase();
+  const { createPaymentCallbackRouter } = await import('../src/modules/payments/payment-callback-routes.js');
+  const emails = [];
+  const keys = [];
+  let areaId;
+  const db = new PrismaClient();
+  const saved = new Map(['APP_ENV', 'DEMO_BANK_TRANSFER_ENABLED'].map(key => [key, process.env[key]]));
+  t.after(async () => {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    try {
+      await cleanup(db, emails, keys, areaId);
+    } finally {
+      await db.$disconnect();
+    }
+  });
   process.env.APP_ENV = 'demo';
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
-  const db = new PrismaClient();
-  t.after(() => db.$disconnect());
   const secret = randomBytes(32).toString('hex');
   let code, customerToken;
   const jwtSecret = randomBytes(32).toString('hex');
@@ -27,6 +70,8 @@ test('demo OTP to bank payment and pickup with one local device', async t => {
     sendEmail: async (_, value) => { code = value; } });
   async function login(role) {
     const email = randomUUID() + '@example.invalid';
+    emails.push(email);
+    keys.push(createHmac('sha256', secret).update('email:' + email).digest('hex'));
     assert.equal((await service.send({ email })).status, 204);
     const result = await service.verify({ email, code, name: 'Demo', role, kvkkAccepted: true });
     assert.equal(result.status, 200);
@@ -39,6 +84,7 @@ test('demo OTP to bank payment and pickup with one local device', async t => {
   await db.pushDevice.create({ data: { userId, token: randomUUID() } });
   const now = Date.now();
   const area = await db.neighborhood.create({ data: { name: 'Test', district: 'Test', city: randomUUID(), lat: 37, lng: 35 } });
+  areaId = area.id;
   const business = await db.business.create({ data: { neighborhoodId: area.id, ownerId, name: 'Test',
     category: 'MARKET', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
   await db.package.create({ data: { businessId: business.id, title: 'Test', category: 'MARKET',
