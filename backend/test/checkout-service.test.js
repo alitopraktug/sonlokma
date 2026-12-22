@@ -64,7 +64,7 @@ test('ownership, expiry and incomplete profiles stop initialization', async () =
   await assert.rejects(startCheckout(db, { ...input, userId: randomUUID() }, profile, provider),
     { code: 'NOT_FOUND' });
   order.reservationExpiresAt = new Date(0);
-  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'CHECKOUT_UNAVAILABLE' });
+  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'RESERVATION_EXPIRED' });
 });
 
 test('ambiguous initialization failures stay locked and discard sensitive details', async () => {
@@ -196,7 +196,7 @@ test('only enabled demo transfers can start in the final two minutes', async t =
       order.paymentMethod = method;
       const promise = reservePaymentAttempt(db, { ...input, paymentMethod: method });
       if (seconds > (method === 'CARD' ? 120 : 0)) await promise;
-      else await assert.rejects(promise, { code: 'CHECKOUT_UNAVAILABLE' });
+      else await assert.rejects(promise, { code: seconds <= 0 ? 'RESERVATION_EXPIRED' : 'RESERVATION_TOO_SHORT' });
     }
   }
 });
@@ -229,7 +229,7 @@ for (const status of ['PAID', 'CANCELLED', 'EXPIRED']) {
     const { start, order, calls } = demoBank(t);
     await start();
     order.status = status;
-    await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+    await assert.rejects(start(), { code: status === 'EXPIRED' ? 'RESERVATION_EXPIRED' : 'CHECKOUT_UNAVAILABLE' });
     assert.equal(calls(), 1);
   });
 }
@@ -264,9 +264,9 @@ test('expiry during initialization keeps callback binding but withholds the page
   await assert.rejects(start(() => {
     order.reservationExpiresAt = new Date(0);
     return result;
-  }), { code: 'CHECKOUT_UNAVAILABLE' });
+  }), { code: 'RESERVATION_EXPIRED' });
   assert.equal((await db.paymentAttempt.findFirst()).state, 'OPEN');
-  await assert.rejects(start(), { code: 'CHECKOUT_UNAVAILABLE' });
+  await assert.rejects(start(), { code: 'RESERVATION_EXPIRED' });
 });
 
 test('timeout leaves one initializing attempt and no retry handoff', async t => {

@@ -57,8 +57,14 @@ export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod
       where: { id: userId, deletedAt: null, OR: identity },
       select: { id: true }
     });
-    if (!user || !reservationIsUsable(order, pack, now, paymentMethod === 'BANK_TRANSFER' ? 0 : minimumCheckoutMs)) {
-      throw paymentError('CHECKOUT_UNAVAILABLE');
+    if (!user || !pack) throw paymentError('CHECKOUT_UNAVAILABLE');
+    if (order.status === 'EXPIRED' || (order.status === 'PENDING_PAYMENT' &&
+        (pack.status === 'EXPIRED' || order.reservationExpiresAt <= now || pack.pickupEnd <= now))) {
+      throw paymentError('RESERVATION_EXPIRED');
+    }
+    if (!reservationIsUsable(order, pack, now)) throw paymentError('CHECKOUT_UNAVAILABLE');
+    if (paymentMethod === 'CARD' && !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
+      throw paymentError('RESERVATION_TOO_SHORT');
     }
     const active = await tx.paymentAttempt.findFirst({
       where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true, state: true, tokenDigest: true, amountKurus: true }
