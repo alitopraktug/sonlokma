@@ -103,9 +103,27 @@ void main() {
     await pump(t, left: const Duration(seconds: 2));
     await t.tap(find.byKey(const Key('pay_button')));
     await letItExpire(t);
+    // İstek sürerken yeni sipariş ya da ikinci ödeme başlatılamaz.
+    expect(find.text('Tekrar dene'), findsNothing);
+    expect(t.widget<FilledButton>(find.byKey(const Key('pay_button'))).onPressed, isNull);
+    await t.tap(find.byKey(const Key('pay_button')), warnIfMissed: false);
+    await settle(t);
     url.complete('https://sandbox/form');
     await settle(t);
     expect(pages, isEmpty);
+    expect(find.text('detay o1'), findsOneWidget);
+    verifySingleOrder();
+    verify(() => repo.startCheckout('o1')).called(1);
+  });
+
+  testWidgets('istek sürerken süre dolar ve istek hata verirse de ilk sipariş izlenir', (t) async {
+    final url = Completer<String>();
+    when(() => repo.startCheckout('o1')).thenAnswer((_) => url.future);
+    await pump(t, left: const Duration(seconds: 2));
+    await t.tap(find.byKey(const Key('pay_button')));
+    await letItExpire(t);
+    url.completeError(const ApiError(code: ApiErrorCode.network));
+    await settle(t);
     expect(find.text('detay o1'), findsOneWidget);
     verifySingleOrder();
   });
