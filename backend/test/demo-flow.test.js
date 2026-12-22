@@ -1,3 +1,4 @@
+import { deliverNextPickupNotification } from '../src/modules/notifications/pickup-notification-worker.js';
 import express from 'express';
 import { once } from 'node:events';
 import { createCheckoutRouter } from '../src/modules/payments/checkout-routes.js';
@@ -137,7 +138,9 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     const first = checkout(customerToken);
     try {
       await Promise.race([started.promise, first.then(() => assert.fail('missed handoff'))]);
-      assert.equal((await checkout(customerToken)).status, 409);
+      const busy = await checkout(customerToken);
+      assert.equal(busy.status, 409);
+      assert.equal((await busy.json()).code, 'CHECKOUT_IN_PROGRESS');
     } finally {
       release.resolve();
     }
@@ -155,7 +158,9 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     })).status;
     assert.deepEqual(await Promise.all([pay(), pay()]), [200, 200]);
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).status, 'PAID');
-    assert.equal((await checkout(customerToken)).status, 409);
+    const paid = await checkout(customerToken);
+    assert.equal(paid.status, 409);
+    assert.equal((await paid.json()).code, 'CHECKOUT_UNAVAILABLE');
     const ticket = await issue();
     assert.equal(ticket.status, 200);
     const verify = () => verifyQrTicket(db, { userId: ownerId, [key]: ticket.body[key] }, { secret });
@@ -164,7 +169,15 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     process.env.APP_ENV = 'demo';
     assert.equal((await verify()).body.status, 'PICKED_UP');
     assert.notEqual((await verify()).status, 200);
-    assert.equal(await db.pickupNotification.count({ where: { orderId, recipientId: userId } }), 1);
+    const where = { orderId, recipientId: userId };
+    assert.equal(await db.pickupNotification.count({ where }), 1);
+    const sent = [];
+    const run = () => deliverNextPickupNotification(db, async message => { sent.push(message.data); }, { orderId });
+    await Promise.all([run(), run()]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].type, 'ORDER_PICKED_UP');
+    assert.deepEqual(Object.keys(sent[0]).sort(), ['eventId', 'type']);
+    assert.equal(await db.pickupNotification.count({ where }), 0);
   }
 });
 
