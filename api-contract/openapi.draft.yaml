@@ -319,7 +319,8 @@ paths:
       tags: [payments]
       summary: iyzico ödeme formu adresi döner (WebView)
       description: >
-        Doğrulanmış telefon hesaptan alınır. Ad ve soyad checkout sırasında ayrı firstName ve lastName alanlarıyla alınır.
+        Doğrulanmış telefon varsa hesaptan alınır. Yalnız e-posta doğrulaması GSM yerine geçmez.
+        Sağlayıcının zorunlu gördüğü gerçek bilgiler yoksa form açılmaz. Ad ve soyad checkout sırasında ayrı firstName ve lastName alanlarıyla alınır.
         Eksik alıcı ve fatura alanları istekle tamamlanabilir. Sipariş tutarı,
         sepet ve istemci IP bilgisi sunucu tarafından belirlenir.
         CARD için kalan süre 120 saniyeden fazla olmalıdır. Yalnız etkin demo BANK_TRANSFER
@@ -366,20 +367,48 @@ paths:
                     properties:
                       code: { type: string, enum: [VALIDATION_ERROR] }
                       message: { type: string }
-              example: { code: BUYER_INFO_REQUIRED, message: Eksik alıcı bilgileri bulunmaktadır., missing: [lastName, email] }
-        '404': { $ref: '#/components/responses/Error' }
-        '409':
-          description: >
-            CARD için kalan süre sıfırdan büyük ve en fazla 120 saniyeyse RESERVATION_TOO_SHORT,
-            süre dolmuşsa RESERVATION_EXPIRED döner.
+              example: { code: BUYER_INFO_REQUIRED, message: Eksik alıcı bilgileri bulunmaktadır., missing: [buyer, billingAddress, shippingAddress] }
+        '404':
+          description: Sipariş yok veya başka hesaba ait.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, enum: [NOT_FOUND] }
+                  message: { type: string }
+              example: { code: NOT_FOUND, message: Sipariş bulunamadı. }
+        '409':
+          description: Kart süresi yetersiz, süre dolmuş, açık işlem var veya sipariş uygun değil.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, enum: [RESERVATION_TOO_SHORT, RESERVATION_EXPIRED, CHECKOUT_IN_PROGRESS, CHECKOUT_UNAVAILABLE] }
+                  message: { type: string }
               examples:
                 tooShort:
                   value: { code: RESERVATION_TOO_SHORT, message: Ödeme başlatmak için yeterli süre kalmadı. }
                 expired:
                   value: { code: RESERVATION_EXPIRED, message: Rezervasyon süresi doldu. }
+                active:
+                  value: { code: CHECKOUT_IN_PROGRESS, message: Bu sipariş için ödeme işlemi devam ediyor. }
+                unavailable:
+                  value: { code: CHECKOUT_UNAVAILABLE, message: Ödeme başlatılamadı. }
+        '503':
+          description: Sağlayıcı yanıtı alınamadı veya doğrulanamadı.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code: { type: string, enum: [IYZICO_UNAVAILABLE] }
+                  message: { type: string }
+              example: { code: IYZICO_UNAVAILABLE, message: Ödeme hizmetine ulaşılamıyor. }
 
   /payments/callback:
     post:
@@ -820,6 +849,9 @@ components:
         - OUT_OF_STOCK
         - BUYER_INFO_REQUIRED
         - RESERVATION_TOO_SHORT
+        - CHECKOUT_IN_PROGRESS
+        - CHECKOUT_UNAVAILABLE
+        - IYZICO_UNAVAILABLE
         - RESERVATION_EXPIRED
         - PAYMENT_FAILED
         - OTP_INVALID
@@ -970,7 +1002,7 @@ components:
       type: object
       additionalProperties: false
       description: >
-        Telefon oturum sahibinin doğrulanmış hesabından alınır. Ödeme tutarı
+        Telefon yalnız doğrulanmış hesap kaydından alınabilir. Ödeme tutarı
         siparişte kayıtlı totalPrice değeridir (kuruş). İstemci bu iki alanı göndermez.
         Alanlar yalnızca eksik gerçek bilgileri tamamlamak içindir. Gerekli bilgi
         eksikse sunucu 400 döndürür. Kimlik bilgisi ve elden teslim adresi için
