@@ -16,9 +16,18 @@ HTTPS ile onaylı callback yoluna gitmelidir. Yol ve sandbox yetkisi teyit edile
 kadar ödeme denemeyin. SMTP_HOST, SMTP_USER, SMTP_PASSWORD ve SMTP_FROM demo
 hesabına ait olmalıdır. SMTP_PORT için 465 veya 587 kullanın.
 
+İlk up öncesinde depo kökünde aşağıdaki kontrol zorunlu. Ortamı değiştirmeden
+aynı Compose katmanları ve proje adı ile devam edin. DATABASE_URL yalnız
+postgresql://sonlokma:<POSTGRES_PASSWORD>@db:5432/sonlokma_demo olmalı.
+İki DB parolası birbirinden farklı 32–128 hex karakter olmalı. Preflight
+hata verirse up, migrate, provision ve seed çalıştırmayın. Mevcut volume
+beklenen proje ve volume etiketlerini taşımıyorsa silmeyin, incelemeye alın.
+
+    node deploy/demo-preflight.mjs
+
     docker compose -p sonlokma-demo -f docker-compose.yml -f docker-compose.staging.yml -f docker-compose.demo.yml --env-file /dev/null config -q
 
-Bu kontrol değerleri yazdırmaz. Uygulama başlamadan önce Node ek kontrol yapar.
+Bu kontroller değerleri yazdırmaz. Compose içindeki ağsız preflight hizmeti de veritabanından önce tamamlanır. --no-deps kullanmayın. Uygulama başlamadan önce Node ek kontrol yapar.
 Başarısızlıkta servisi açmayın. Migration ve provision çıkış kodları sıfır,
 backend healthy olmalıdır. Caddyfile.demo için DEMO_HOST ve BACKEND_PORT
 değerlerini eşleştirin. HTTPS sertifikasını, GET /health için 200 ve düz ok
@@ -26,7 +35,7 @@ yanıtını, /docs için 404 yanıtını kontrol edin.
 
 Yalnız onaylı, çalışan sentetik prova ortamında şifreli TMPDIR ayarlayın ve
 repo kökünden DEMO_REHEARSAL=synthetic-only sh deploy/demo-rehearsal.sh çalıştırın.
-Bu işlem ayrı geçici DB'ye restore eder, migration sayısını denetler ve demo
+Bu işlem ayrı geçici DB'ye restore eder, migration ve altı sentetik tablo sayısını denetler ve demo
 backend'i yeniden başlatır. İş verisi tutarlılığını ayrıca kontrol edin.
 Başarısızlıkta trafik açmayın. Önceki doğrulanmış imaja dönmeden önce şema
 uyumluluğunu kontrol edin. Volume silmeyin.
