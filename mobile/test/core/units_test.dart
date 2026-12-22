@@ -105,6 +105,15 @@ void main() {
       }
     });
 
+    test('e-posta en fazla 254 karakter', () {
+      const domain = '@ornek.com';
+      final longest = '${'a' * (254 - domain.length)}$domain';
+      expect(LoginInput.toEmail(longest), longest);
+      expect(LoginInput.validateEmail(longest), isNull);
+      expect(LoginInput.toEmail('a$longest'), isNull);
+      expect(LoginInput.validateEmail('a$longest'), isNotNull);
+    });
+
     test('maske ve kod', () {
       expect(LoginInput.mask('+905321234567'), '+90 ••• ••• 45 67');
       expect(LoginInput.isOtp('123456'), isTrue);

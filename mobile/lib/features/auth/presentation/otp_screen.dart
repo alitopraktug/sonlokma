@@ -21,7 +21,7 @@ class OtpScreen extends ConsumerStatefulWidget {
   final String identity;
   final Duration resendAfter;
 
-  bool get isEmail => identity.contains('@');
+  bool get isEmail => AppUser.isEmailIdentity(identity);
 
   @override
   ConsumerState<OtpScreen> createState() => _OtpScreenState();
