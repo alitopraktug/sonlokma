@@ -1,3 +1,4 @@
+import { checkBeforeUp } from './demo-preflight.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -8,9 +9,9 @@ const env = Object.fromEntries([
 Object.assign(env, { BACKEND_PORT: '3301', IYZICO_API_KEY: 'wrong',
   DEMO_IYZICO_API_KEY: 'sandbox-fixture', DEMO_IYZICO_SECRET_KEY: 'sandbox-other',
   DEMO_IYZICO_CALLBACK_URL: 'https://demo.example.test/payment' });
-function config(extra) {
+function config(extra, fixtures = false) {
   return spawnSync('docker', ['compose','-p','sonlokma-demo','-f','docker-compose.yml',
-    '-f','docker-compose.staging.yml','-f','docker-compose.demo.yml','config','--format','json'],
+    '-f','docker-compose.staging.yml','-f','docker-compose.demo.yml',...(fixtures ? ['--profile','fixtures'] : []),'config','--format','json'],
     { cwd: new URL('../', import.meta.url), encoding: 'utf8', env: {
       PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ...env, ...extra } });
 }
@@ -40,4 +41,12 @@ test('database and both writers must wait for a successful isolated preflight', 
   assert.equal(services.preflight.network_mode, 'none');
   assert.equal(services.db.volumes[0].source, 'postgres_data');
   assert.equal(volumes.postgres_data.external ?? false, false);
+});
+
+test('host preflight accepts the merged demo configuration including seed', () => {
+  const password = 'a'.repeat(40);
+  const result = config({ POSTGRES_PASSWORD: password, RUNTIME_DB_PASSWORD: 'b'.repeat(40),
+    DATABASE_URL: 'postgresql://sonlokma:' + password + '@db:5432/sonlokma_demo' }, true);
+  assert.equal(result.status, 0);
+  checkBeforeUp(JSON.parse(result.stdout), null);
 });
