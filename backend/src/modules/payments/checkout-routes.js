@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
 import { startCheckout } from './checkout-service.js';
 
+const conflicts = new Map([
+  ['RESERVATION_EXPIRED', 'Rezervasyon süresi doldu.'],
+  ['RESERVATION_TOO_SHORT', 'Ödeme başlatmak için yeterli süre kalmadı.'],
+  ['CHECKOUT_IN_PROGRESS', 'Bu sipariş için ödeme işlemi devam ediyor.'],
+  ['CHECKOUT_UNAVAILABLE', 'Ödeme başlatılamadı.']
+]);
+
 // Mount under /api/v1/orders only with an approved server-side profile resolver.
 export function createCheckoutRouter(db, authenticate, resolveProfile, provider) {
   const router = express.Router();
@@ -18,10 +25,15 @@ export function createCheckoutRouter(db, authenticate, resolveProfile, provider)
     });
     if (!order) return res.status(404).json(missing);
     const paymentMethod = order.paymentMethod ?? 'CARD';
-    const unavailable = { code: 'CHECKOUT_UNAVAILABLE', message: 'Ödeme başlatılamadı.' };
+
     try {
       const profile = await resolveProfile({ orderId, userId });
-      if (!profile) return res.status(409).json(unavailable);
+      const missingFields = ['buyer', 'billingAddress', 'shippingAddress'].filter(key =>
+        !profile?.[key] || typeof profile[key] !== 'object' || Array.isArray(profile[key]) ||
+        !Object.values(profile[key]).some(value => typeof value === 'string' && value.trim()));
+      if (missingFields.length) return res.status(400).json({
+        code: 'BUYER_INFO_REQUIRED', message: 'Eksik alıcı bilgileri bulunmaktadır.', missing: missingFields
+      });
       const result = await startCheckout(db, { orderId, userId, paymentMethod }, profile, provider);
       return res.json(result);
     } catch (error) {
@@ -29,9 +41,8 @@ export function createCheckoutRouter(db, authenticate, resolveProfile, provider)
         return res.status(503).json({ code: 'IYZICO_UNAVAILABLE', message: 'Ödeme hizmetine ulaşılamıyor.' });
       }
       if (error.code === 'NOT_FOUND') return res.status(404).json(missing);
-      if (['CHECKOUT_IN_PROGRESS', 'CHECKOUT_UNAVAILABLE', 'IYZICO_INPUT'].includes(error.code)) {
-        return res.status(409).json(unavailable);
-      }
+      const code = error.code === 'IYZICO_INPUT' ? 'CHECKOUT_UNAVAILABLE' : error.code;
+      if (conflicts.has(code)) return res.status(409).json({ code, message: conflicts.get(code) });
       throw error;
     }
   });
