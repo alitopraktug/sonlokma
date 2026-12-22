@@ -13,3 +13,14 @@ if (e.APP_ENV !== 'demo' || e.DEMO_PROJECT !== 'sonlokma-demo' ||
     !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.SMTP_FROM ?? '')) {
   throw new Error('Invalid demo configuration');
 }
+
+if (e.DEMO_PREFLIGHT === '1') {
+  const admin = e.DEMO_ADMIN_PASSWORD;
+  const runtime = e.DEMO_RUNTIME_PASSWORD;
+  if (![admin, runtime].every(value => /^[a-f0-9]{32,128}$/i.test(value ?? '')) ||
+      admin === runtime ||
+      e.DEMO_DATABASE_URL !== 'postgresql://sonlokma:' + admin + '@db:5432/sonlokma_demo' ||
+      e.EMAIL_OTP_PROVIDER !== 'smtp') {
+    throw new Error('Invalid demo database or mail configuration');
+  }
+}

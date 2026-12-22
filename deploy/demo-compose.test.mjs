@@ -31,3 +31,13 @@ test('demo compose isolates storage, runtime, port and payment configuration', (
     assert.notEqual(config({ ['DEMO_' + key]: '' }).status, 0);
   }
 });
+
+test('database and both writers must wait for a successful isolated preflight', () => {
+  const { services, volumes } = JSON.parse(config({}).stdout);
+  for (const key of ['db', 'migrate', 'provision']) {
+    assert.equal(services[key].depends_on?.preflight?.condition, 'service_completed_successfully');
+  }
+  assert.equal(services.preflight.network_mode, 'none');
+  assert.equal(services.db.volumes[0].source, 'postgres_data');
+  assert.equal(volumes.postgres_data.external ?? false, false);
+});

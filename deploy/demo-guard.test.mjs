@@ -23,3 +23,15 @@ test('rejects unsafe overrides before server startup', () => {
     { SMTP_PORT: '25' }, { SMTP_FROM: 'invalid' },
   ]) assert.equal(guard(override), 1);
 });
+
+test('preflight rejects foreign databases and reused credentials without opening a database', () => {
+  const admin = 'a'.repeat(40);
+  const base = { DEMO_PREFLIGHT: '1', DEMO_ADMIN_PASSWORD: admin, DEMO_RUNTIME_PASSWORD: 'b'.repeat(40),
+    EMAIL_OTP_PROVIDER: 'smtp', DEMO_DATABASE_URL: 'postgresql://sonlokma:' + admin + '@db:5432/sonlokma_demo' };
+  assert.equal(guard(base), 0);
+  for (const patch of [{ DEMO_DATABASE_URL: base.DEMO_DATABASE_URL.replace('_demo', '') },
+    { DEMO_DATABASE_URL: base.DEMO_DATABASE_URL.replace('@db', '@other') },
+    { DEMO_RUNTIME_PASSWORD: admin }, { EMAIL_OTP_PROVIDER: 'console' }]) {
+    assert.equal(guard({ ...base, ...patch }), 1);
+  }
+});
