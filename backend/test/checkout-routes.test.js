@@ -5,13 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCheckoutRouter } from '../src/modules/payments/checkout-routes.js';
 
-async function checkout(t, changes, failure) {
+async function checkout(t, changes, failure, options = {}) {
   const userId = randomUUID();
   const now = new Date();
   const end = new Date(now.getTime() + 600000);
   const order = { id: randomUUID(), userId, packageId: randomUUID(), quantity: 1,
     totalPrice: 1250, status: 'PENDING_PAYMENT', paymentMethod: 'CARD',
     type: 'PURCHASE', reservationExpiresAt: end, ...changes };
+  if (options.remaining !== undefined) order.reservationExpiresAt = new Date(+now + options.remaining);
   const rows = [{ id: order.packageId, title: 'Test', pickupEnd: end }, order, { now }];
   const db = {
     $transaction: fn => fn(db),
@@ -19,7 +20,7 @@ async function checkout(t, changes, failure) {
     order: { findFirst: async ({ where }) =>
       where.id === order.id && where.userId === order.userId ? order : null },
     user: { findFirst: async () => ({ id: userId }) },
-    paymentAttempt: { findFirst: async () => null,
+    paymentAttempt: { findFirst: async () => options.active,
       create: async ({ data }) => ({ id: randomUUID(), ...data }),
       updateMany: async () => ({ count: 1 }) }
   };
@@ -34,7 +35,7 @@ async function checkout(t, changes, failure) {
   app.use(createCheckoutRouter(db, (req, res, next) => {
     req.user = { id: userId };
     next();
-  }, async () => ({ buyer: { id: userId }, billingAddress: { address: 'Test' },
+  }, async () => options.missing ? null : ({ buyer: { id: userId }, billingAddress: { address: 'Test' },
     shippingAddress: { address: 'Test' } }), provider));
   const server = app.listen(0, '127.0.0.1');
   t.after(() => server.close());
@@ -76,3 +77,21 @@ test('checkout ignores client amount and method', async t => {
   assert.equal(status, 200);
   assert.equal(calls[0].amountKurus, 1250);
 });
+
+for (const [code, status, changes, options] of [
+  ['BUYER_INFO_REQUIRED', 400, {}, { missing: true }],
+  ['NOT_FOUND', 404, { userId: randomUUID() }, { missing: true }],
+  ['RESERVATION_EXPIRED', 409, {}, { remaining: 0 }],
+  ['RESERVATION_TOO_SHORT', 409, {}, { remaining: 120000 }],
+  ['CHECKOUT_IN_PROGRESS', 409, {}, { active: { state: 'INITIALIZING' } }],
+  ['CHECKOUT_UNAVAILABLE', 409, { status: 'CANCELLED' }, {}]
+]) {
+  test('HTTP contract: ' + code, async t => {
+    const result = await checkout(t, changes, undefined, options);
+    assert.equal(result.status, status);
+    assert.equal(result.body.code, code);
+    assert.ok(result.body.message);
+    assert.equal(result.calls.length, 0);
+    if (status === 400) assert.deepEqual(result.body.missing, ['buyer', 'billingAddress', 'shippingAddress']);
+  });
+}
