@@ -8,6 +8,23 @@ import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/features/customer/profile/data/profile_repository_impl.dart';
 import 'package:sonlokma/features/customer/profile/domain/profile.dart';
 import 'package:sonlokma/features/customer/profile/presentation/profile_screen.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+/// Açılan adresi ve modu kaydeder; [opens] false ise tarayıcı açılamaz.
+class _FakeBrowser extends UrlLauncherPlatform {
+  _FakeBrowser({required this.opens});
+  final bool opens;
+  final launched = <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add((url, options.mode));
+    return opens;
+  }
+}
 
 class MockProfileRepository extends Mock implements ProfileRepository {}
 
@@ -55,6 +72,7 @@ void main() {
     expect(find.text('Ali'), findsOneWidget);
     expect(find.text('Öğrenci'), findsNothing);
     expect(find.text('Sosyal etki'), findsOneWidget);
+    expect(find.byKey(const Key('privacy_policy')), findsOneWidget);
   });
 
   testWidgets('hesap silmede vazgeç → istek gitmez', (t) async {
@@ -84,5 +102,30 @@ void main() {
     await t.pumpAndSettle();
     verifyNever(() => auth.logout());
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  Future<_FakeBrowser> openPolicy(WidgetTester t, {required bool opens}) async {
+    final previous = UrlLauncherPlatform.instance;
+    addTearDown(() => UrlLauncherPlatform.instance = previous);
+    final browser = _FakeBrowser(opens: opens);
+    UrlLauncherPlatform.instance = browser;
+    await pump(t);
+    await t.ensureVisible(find.byKey(const Key('privacy_policy')));
+    await t.tap(find.byKey(const Key('privacy_policy')));
+    await t.pumpAndSettle();
+    return browser;
+  }
+
+  testWidgets('gizlilik linki dış tarayıcıda açılır', (t) async {
+    final browser = await openPolicy(t, opens: true);
+    expect(browser.launched,
+        [('https://truncgil.com/privacy', PreferredLaunchMode.externalApplication)]);
+    expect(find.byKey(const Key('privacy_policy_error')), findsNothing);
+  });
+
+  testWidgets('gizlilik linki açılamazsa adres gösterilir', (t) async {
+    await openPolicy(t, opens: false);
+    expect(find.byKey(const Key('privacy_policy_error')), findsOneWidget);
+    expect(find.textContaining('truncgil.com/privacy'), findsOneWidget);
   });
 }
