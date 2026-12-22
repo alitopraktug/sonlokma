@@ -74,6 +74,7 @@ model User {
   phoneVerified  Boolean    @default(false)
   name           String?
   email          String?
+  loginEmail     String?    @unique @db.VarChar(254)
   role           Role       @default(CUSTOMER)
   kvkkAcceptedAt DateTime?  @db.Timestamptz(3)
   deletedAt      DateTime?  @db.Timestamptz(3)
@@ -171,6 +172,7 @@ model Order {
   donatedMeals         SuspendedMeal[] @relation("Donation")
   claimedMeal          SuspendedMeal?  @relation("Claim")
   claimNotifications   ClaimNotification[]
+  pickupNotifications  PickupNotification[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
@@ -217,6 +219,7 @@ model PushDevice {
   userId        String              @db.Uuid
   user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   notifications ClaimNotification[]
+  pickupNotifications PickupNotification[]
 
   @@index([userId])
 }
@@ -233,6 +236,23 @@ model ClaimNotification {
   leaseId      String?    @db.Uuid
 
   @@unique([claimOrderId, deviceId])
+  @@index([availableAt, id])
+  @@index([deviceId])
+}
+
+model PickupNotification {
+  id          String     @id @default(uuid()) @db.Uuid
+  orderId     String     @db.Uuid
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  deviceId    String     @db.Uuid
+  device      PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  recipientId String     @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  availableAt DateTime   @default(now()) @db.Timestamptz(3)
+  attempts    Int        @default(0)
+  leaseId     String?    @db.Uuid
+
+  @@unique([orderId, deviceId])
   @@index([availableAt, id])
   @@index([deviceId])
 }

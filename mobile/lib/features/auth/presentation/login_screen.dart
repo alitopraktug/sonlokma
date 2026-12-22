@@ -3,38 +3,43 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_controller.dart';
+import '../../../core/config/env.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_tokens.dart';
-import 'phone_input.dart';
+import 'login_input.dart';
 
-/// Giriş 1/2: telefon numarası → SMS kodu gönder.
-class PhoneScreen extends ConsumerStatefulWidget {
-  const PhoneScreen({super.key});
+/// Giriş 1/2: telefon (SMS) ya da demo sürümünde e-posta ile kod iste.
+/// Müşteri ve işletme aynı ekrandan girer; rolü ilk girişte [OtpScreen] sorar.
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key, this.useEmail = Env.emailLogin});
+
+  final bool useEmail;
 
   @override
-  ConsumerState<PhoneScreen> createState() => _PhoneScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _PhoneScreenState extends ConsumerState<PhoneScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _phone = TextEditingController();
+  final _input = TextEditingController();
   bool _loading = false;
 
   @override
   void dispose() {
-    _phone.dispose();
+    _input.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_loading || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    final phone = PhoneInput.toE164(_phone.text)!;
+    final identity =
+        widget.useEmail ? LoginInput.toEmail(_input.text)! : LoginInput.toE164(_input.text)!;
     setState(() => _loading = true);
     try {
-      await ref.read(authControllerProvider.notifier).sendOtp(phone);
-      if (mounted) context.push(Routes.otp, extra: phone);
+      await ref.read(authControllerProvider.notifier).sendOtp(identity);
+      if (mounted) context.push(Routes.otp, extra: identity);
     } on ApiError catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.userMessage)));
@@ -47,6 +52,7 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
+    final email = widget.useEmail;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -66,30 +72,36 @@ class _PhoneScreenState extends ConsumerState<PhoneScreen> {
                         textAlign: TextAlign.center, style: t.textTheme.bodyMedium),
                     const SizedBox(height: AppSizes.space4),
                     TextFormField(
-                      key: const Key('phone_input'),
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      autofillHints: const [AutofillHints.telephoneNumber],
+                      key: Key(email ? 'email_input' : 'phone_input'),
+                      controller: _input,
+                      keyboardType: email ? TextInputType.emailAddress : TextInputType.phone,
+                      autocorrect: !email,
+                      autofillHints: [
+                        email ? AutofillHints.email : AutofillHints.telephoneNumber,
+                      ],
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        labelText: 'Cep telefonu',
-                        prefixText: '+90 ',
-                        hintText: '5XX XXX XX XX',
-                      ),
-                      validator: PhoneInput.validatePhone,
+                      decoration: email
+                          ? const InputDecoration(labelText: 'E-posta', hintText: 'ad@ornek.com')
+                          : const InputDecoration(
+                              labelText: 'Cep telefonu',
+                              prefixText: '+90 ',
+                              hintText: '5XX XXX XX XX',
+                            ),
+                      validator: email ? LoginInput.validateEmail : LoginInput.validatePhone,
                     ),
                     const SizedBox(height: AppSizes.space3),
                     FilledButton(
-                      key: const Key('phone_submit'),
+                      key: const Key('login_submit'),
                       onPressed: _loading ? null : _submit,
                       child: _loading
                           ? const SizedBox.square(
                               dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('SMS kodu gönder'),
+                          : Text(email ? 'Kodu e-postama gönder' : 'SMS kodu gönder'),
                     ),
                     const SizedBox(height: AppSizes.space2),
-                    Text('Numarana tek kullanımlık bir doğrulama kodu göndereceğiz.',
+                    Text(
+                        '${email ? 'E-postana' : 'Numarana'} tek kullanımlık bir doğrulama kodu göndereceğiz.',
                         textAlign: TextAlign.center, style: t.textTheme.bodySmall),
                   ],
                 ),

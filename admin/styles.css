@@ -196,3 +196,11 @@ footer {
   .metrics { grid-template-columns: 1fr; }
   .card { padding: 16px; }
 }
+[hidden] { display: none !important; }
+input { display:block; padding:14px; font:inherit; border:1px solid var(--border); border-radius:12px;
+  width:min(100%,24rem); margin:8px 0 16px; }
+button:enabled { cursor:pointer; }
+button { min-height:52px; border-radius:12px; }
+td, h2, p { overflow-wrap:anywhere; }
+td button { background:#fffdf8; color:var(--olive); }
+.section-heading { flex-wrap:wrap; }

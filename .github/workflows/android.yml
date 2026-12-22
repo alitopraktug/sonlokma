@@ -7,6 +7,7 @@ on:
       - "mobile/android/**"
       - "mobile/pubspec.yaml"
       - ".github/workflows/android.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
     inputs:
       api_base_url:
@@ -22,7 +23,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # PR derlemesi: secret görmez, her zaman debug imzalı APK.
   apk:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -30,6 +33,9 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+
+      - name: Test API address check
+        run: node --test ../.github/scripts/check-api-url.test.js
 
       - uses: actions/setup-java@v5
         with:
@@ -49,13 +55,78 @@ jobs:
 
       - name: Build release APK
         env:
-          API_BASE_URL: ${{ inputs.api_base_url || 'https://api.invalid/api/v1' }}
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          API_BASE_URL: https://api.invalid/api/v1
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - uses: actions/upload-artifact@v4
         with:
           name: sonlokma-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+
+  # Play Store AAB: yalnız main üzerinde elle çalıştırılır, imza anahtarı korumalı
+  # "release" ortamından gelir. Eksik secret ya da geçersiz API adresi varsa durur.
+  aab:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check API address
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          ALLOWED_API_HOST: ${{ vars.ALLOWED_API_HOST }}
+        run: node ../.github/scripts/check-api-url.js
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Generate freezed / json_serializable code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Write signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::$v secret eksik, AAB üretilmedi."; exit 1; fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload.keystore
+          printf "storeFile=upload.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+
+      - name: Build release AAB
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f android/app/upload.keystore android/key.properties
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonlokma-aab
+          path: mobile/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14

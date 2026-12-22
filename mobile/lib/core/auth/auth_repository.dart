@@ -12,15 +12,22 @@ class AppUser {
     required this.name,
     required this.role,
     this.email,
+    this.loginEmail,
   });
 
   final String id;
 
-  /// E.164 (ör. +905321234567).
+  /// E.164 (ör. +905321234567). E-postayla açılan hesapta boş.
   final String phone;
   final String name;
   final UserRole role;
   final String? email;
+
+  /// Kodla doğrulanmış giriş e-postası. Profildeki [email] alanından bağımsızdır.
+  final String? loginEmail;
+
+  /// Profilde gösterilecek giriş bilgisi.
+  String get identity => loginEmail ?? phone;
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String,
@@ -28,6 +35,7 @@ class AppUser {
         name: (j['name'] as String?) ?? '',
         role: UserRole.values.byName(j['role'] as String),
         email: j['email'] as String?,
+        loginEmail: j['loginEmail'] as String?,
       );
 }
 
@@ -44,14 +52,18 @@ class AuthRepository {
   final ApiClient _api;
   final TokenStorage _storage;
 
+  /// Kontrat tam olarak bir kimlik ister. Telefon E.164 olduğu için "@" içermez.
+  static Map<String, String> _identity(String value) =>
+      {value.contains('@') ? 'email' : 'phone': value};
+
   /// POST /auth/otp/send — 204. 429 OTP_RATE_LIMITED → ApiError.
-  Future<void> sendOtp(String phone) =>
-      _api.post<dynamic>('/auth/otp/send', data: {'phone': phone}, skipAuth: true);
+  Future<void> sendOtp(String identity) =>
+      _api.post<dynamic>('/auth/otp/send', data: _identity(identity), skipAuth: true);
 
   /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu; [role] yalnız
   /// ilk kayıtta dikkate alınır (CUSTOMER veya BUSINESS, varsayılan CUSTOMER).
   Future<OtpResult> verifyOtp({
-    required String phone,
+    required String identity,
     required String code,
     String? name,
     bool? kvkkAccepted,
@@ -60,7 +72,7 @@ class AuthRepository {
     final res = await _api.post<Map<String, dynamic>>(
       '/auth/otp/verify',
       data: {
-        'phone': phone,
+        ..._identity(identity),
         'code': code,
         if (name != null) 'name': name,
         if (kvkkAccepted != null) 'kvkkAccepted': kvkkAccepted,
