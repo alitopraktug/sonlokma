@@ -20,11 +20,15 @@ class PushEvent {
       );
 
   final PushType type;
+  /// Teslim bildiriminde bilerek yoktur (gizlilik); o zaman ekranlar kendi siparişini sorar.
   final String? orderId;
 
   /// Sipariş durumunu değiştiren olaylar → ilgili ekranlar yenilenmeli.
   bool get changesOrder =>
       type == PushType.orderPaid || type == PushType.orderPickedUp || type == PushType.newOrder;
+
+  /// Bu sipariş yeniden çekilmeli mi? Kimliksiz olay açık olan her siparişi ilgilendirebilir.
+  bool mayChange(String id) => changesOrder && (orderId == null || orderId == id);
 }
 
 /// Push servisi (core) ile feature'lar arasında gevşek bağ: core feature'ları import etmez,

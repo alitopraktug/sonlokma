@@ -6,11 +6,13 @@ import { deliverSms } from './sms-delivery.js';
 
 const minute = 60_000;
 const userFields = { id: true, name: true, email: true, phone: true, role: true,
-  phoneVerified: true, kvkkAcceptedAt: true };
+  phoneVerified: true, loginEmail: true, kvkkAcceptedAt: true };
 
 const error = (status, code, message) => ({ status, body: { code, message } });
-const unavailable = () => error(503, 'SERVICE_UNAVAILABLE', 'SMS gönderilemedi. Lütfen tekrar deneyin.');
-const notConfigured = () => error(503, 'SERVICE_UNAVAILABLE', 'SMS hizmeti hazır değil.');
+const unavailable = (email = false) => error(503, 'SERVICE_UNAVAILABLE',
+  email ? 'E-posta gönderilemedi. Lütfen tekrar deneyin.' : 'SMS gönderilemedi. Lütfen tekrar deneyin.');
+const notConfigured = (email = false) => error(503, 'SERVICE_UNAVAILABLE',
+  email ? 'E-posta hizmeti hazır değil.' : 'SMS hizmeti hazır değil.');
 const pending = digest => digest.startsWith('pending:');
 const reviewDigest = digest => digest.startsWith('review:');
 const sameDigest = (left, right) => left.length === right.length &&
@@ -27,7 +29,7 @@ const limited = (until, now) => ({
   retryAfter: Math.ceil((until - now) / 1000)
 });
 
-export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeoutMs, review, clock = Date.now }) {
+export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeoutMs, sendEmail, emailTimeoutMs, review, clock = Date.now }) {
   const hash = (value) => createHmac('sha256', otpSecret).update(value).digest('hex');
   const codeHash = (phoneKey, code) => hash('code:' + phoneKey + ':' + code);
   // Separate the demo challenge from real SMS and bind it to the configured account
@@ -42,8 +44,9 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
   }
 
   // Also serializes the first request, before there is a challenge row to lock.
-  function withPhone(phone, action) {
-    const phoneKey = hash('phone:' + phone);
+  function withIdentity(value, email, action) {
+    // Preserve existing phone challenge keys; email and phone namespaces never collide.
+    const phoneKey = hash((email ? 'email:' : 'phone:') + value);
     return db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${phoneKey}, 0))`;
       const row = await tx.otpChallenge.findUnique({ where: { phoneKey } });
@@ -53,16 +56,19 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
     });
   }
 
-  async function send({ phone }) {
-    const reviewLogin = review?.phone === phone;
-    if (!reviewLogin && typeof sendSms !== 'function') return notConfigured();
+  async function send({ phone, email }) {
+    if (Boolean(phone) === Boolean(email)) return error(400, 'VALIDATION_ERROR', 'Tek giriş kimliği gerekli.');
+    const value = email ? email.trim().toLowerCase() : phone;
+    const reviewLogin = !email && review?.phone === phone;
+    const deliver = email ? sendEmail : sendSms;
+    if (!reviewLogin && typeof deliver !== 'function') return notConfigured(Boolean(email));
     // Reserve under the per-phone lock, then release it before network I/O.
     // A unique pending marker cannot be verified as an OTP or mistaken for a newer send.
-    const reservation = await withPhone(phone, async (tx, phoneKey, row, now) => {
+    const reservation = await withIdentity(value, Boolean(email), async (tx, phoneKey, row, now) => {
       const nextSend = row && row.sentAt.getTime() + minute;
       if (nextSend > now) return limited(nextSend, now);
       if (reviewLogin) {
-        if (!await getReviewUser(tx)) return unavailable();
+        if (!await getReviewUser(tx)) return unavailable(Boolean(email));
         // No network call, no code in the response, no automatic account creation.
         const data = challengeData(reviewHash(phoneKey, review.code), row, now);
         await tx.otpChallenge.upsert({ where: { phoneKey }, update: data, create: { phoneKey, ...data } });
@@ -78,20 +84,20 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
 
     let delivery = 'ACCEPTED';
     try {
-      await deliverSms(sendSms, phone, reservation.code, smsTimeoutMs);
+      await deliverSms(deliver, value, reservation.code, email ? emailTimeoutMs : smsTimeoutMs);
     } catch (err) {
       delivery = err.kind;
     }
 
     // Reacquire the lock only to settle this attempt. A delayed result must not
     // reactivate an expired/replaced challenge or erase a newer reservation.
-    return withPhone(phone, async (tx, phoneKey, row, now) => {
-      if (row?.digest !== reservation.marker) return unavailable();
+    return withIdentity(value, Boolean(email), async (tx, phoneKey, row, now) => {
+      if (row?.digest !== reservation.marker) return unavailable(Boolean(email));
       if (delivery === 'ACCEPTED') {
         // A delayed response must not revive a reservation whose OTP lifetime ended.
         if (row.expiresAt <= now) {
           await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '' } });
-          return unavailable();
+          return unavailable(Boolean(email));
         }
         await tx.otpChallenge.update({ where: { phoneKey }, data: {
           digest: codeHash(phoneKey, reservation.code), sentAt: new Date(now),
@@ -116,14 +122,16 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
         // Invalidate the code but retain the cooldown to prevent SMS flooding.
         await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '' } });
       }
-      return unavailable();
+      return unavailable(Boolean(email));
     });
   }
 
-  function verify({ phone, code, name, kvkkAccepted, role }) {
-    const reviewLogin = review?.phone === phone;
-    if (!reviewLogin && typeof sendSms !== 'function') return notConfigured();
-    return withPhone(phone, async (tx, phoneKey, row, now) => {
+  function verify({ phone, email, code, name, kvkkAccepted, role }) {
+    if (Boolean(phone) === Boolean(email)) return error(400, 'VALIDATION_ERROR', 'Tek giriş kimliği gerekli.');
+    const value = email ? email.trim().toLowerCase() : phone;
+    const reviewLogin = !email && review?.phone === phone;
+    if (!reviewLogin && typeof (email ? sendEmail : sendSms) !== 'function') return notConfigured(Boolean(email));
+    return withIdentity(value, Boolean(email), async (tx, phoneKey, row, now) => {
       if (!row?.digest || pending(row.digest) || reviewDigest(row.digest) !== reviewLogin) return invalid();
       if (row.expiresAt <= now) return error(400, 'OTP_EXPIRED', 'Kodun süresi doldu.');
       const expected = reviewLogin ? reviewHash(phoneKey, code) : codeHash(phoneKey, code);
@@ -140,20 +148,25 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
         const tokens = await issueTokens(tx, reviewer, jwtSecret, now);
         return { status: 200, body: { ...tokens, user: reviewer, isNewUser: false } };
       }
-      let user = await tx.user.findUnique({ where: { phone }, select: { ...userFields, deletedAt: true } });
+      let user = await tx.user.findUnique({ where: email ? { loginEmail: value } : { phone }, select: { ...userFields, deletedAt: true } });
       const isNewUser = !user;
       if (user?.deletedAt) return invalid();
       if (isNewUser) {
         if (!name || kvkkAccepted !== true) {
           return error(400, 'VALIDATION_ERROR', 'İlk giriş için ad ve KVKK onayı gereklidir.');
         }
-        user = await tx.user.create({ data: { phone, name, role: role ?? 'CUSTOMER',
-          phoneVerified: true, kvkkAcceptedAt: new Date(now) }, select: userFields });
+        const identity = email ? { loginEmail: value, email: value } : { phone, phoneVerified: true };
+        user = await tx.user.create({ data: { ...identity, name, role: role ?? 'CUSTOMER',
+          kvkkAcceptedAt: new Date(now) }, select: userFields });
       } else {
         // Hesap silme ile yarışmasın: satır kilitlenir ve aktiflik transaction içinde yeniden
         // kontrol edilir. Silme önce bittiyse giriş reddedilir (telefon artık bu hesaba ait değil).
         if (!await lockActiveUser(tx, user.id, 'update')) return invalid();
-        user = await tx.user.update({ where: { id: user.id }, data: { phoneVerified: true }, select: userFields });
+        user = await tx.user.findUnique({ where: { id: user.id }, select: userFields });
+        if (!user || (email ? user.loginEmail !== value : user.phone !== phone)) return invalid();
+        if (!email && !user.phoneVerified) {
+          user = await tx.user.update({ where: { id: user.id }, data: { phoneVerified: true }, select: userFields });
+        }
       }
       await tx.otpChallenge.update({ where: { phoneKey }, data: { digest: '', failures: 0, lockedUntil: null } });
       const tokens = await issueTokens(tx, user, jwtSecret, now);
