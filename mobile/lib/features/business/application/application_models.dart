@@ -3,8 +3,13 @@ import '../package_form/domain/package_options.dart';
 enum ApplicationStatus { fresh, pending, approved, rejected }
 
 ApplicationStatus profileStatus(Map<String, dynamic> json) {
+  // The authenticated profile exposes loginEmail only for a verified identity.
+  final loginEmail = json['loginEmail'];
+  final hasVerifiedIdentity =
+      json['phoneVerified'] == true ||
+      (loginEmail is String && loginEmail.trim().isNotEmpty);
   if (json['role'] != 'BUSINESS' ||
-      json['phoneVerified'] != true ||
+      !hasVerifiedIdentity ||
       !json.containsKey('businessStatus')) {
     throw const FormatException('Missing business profile');
   }

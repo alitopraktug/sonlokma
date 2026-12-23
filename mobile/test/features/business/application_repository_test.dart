@@ -49,6 +49,40 @@ void main() {
     );
   });
 
+  test('business identity accepts verified login email, not contact fields', () {
+    const business = {
+      'role': 'BUSINESS',
+      'businessStatus': 'APPROVED',
+      'phoneVerified': false,
+      'phone': null,
+    };
+    expect(
+      profileStatus({...business, 'loginEmail': 'business@example.test'}),
+      ApplicationStatus.approved,
+    );
+    expect(
+      () => profileStatus({
+        ...business,
+        'email': 'profile@example.test',
+        'loginEmail': ' ',
+        'contactPhone': '+905000000000',
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => profileStatus({
+        ...business,
+        'role': 'CUSTOMER',
+        'loginEmail': 'customer@example.test',
+      }),
+      throwsFormatException,
+    );
+    expect(
+      profileStatus({...business, 'phoneVerified': true}),
+      ApplicationStatus.approved,
+    );
+  });
+
   test('coordinates accept decimal comma but reject nonfinite and out of bounds values', () {
     expect(coordinate('37,50', 90), 37.5);
     for (final text in ['', '-90.1', '91', 'NaN', 'Infinity']) {
