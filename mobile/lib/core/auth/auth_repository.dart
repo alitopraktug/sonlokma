@@ -13,6 +13,8 @@ class AppUser {
     required this.role,
     this.email,
     this.loginEmail,
+    this.contactPhone,
+    this.asksContactPhone = false,
   });
 
   final String id;
@@ -25,6 +27,21 @@ class AppUser {
 
   /// Kodla doğrulanmış giriş e-postası. Profildeki [email] alanından bağımsızdır.
   final String? loginEmail;
+
+  /// Kullanıcının bildirdiği iletişim numarası (E.164). SMS ile doğrulanmamıştır ve giriş
+  /// kimliği değildir; [phone] ile karıştırılmamalı.
+  final String? contactPhone;
+
+  /// Sunucu `contactPhone` alanını tanıyor mu? Tanımıyorsa numara kaydedilemez; kullanıcıyı
+  /// geçemeyeceği bir ekranda bırakmamak için sorulmaz.
+  final bool asksContactPhone;
+
+  /// E-postayla giren ve numarası olmayan kullanıcı devam etmeden önce numara girer.
+  bool get needsContactPhone =>
+      asksContactPhone &&
+      role != UserRole.ADMIN &&
+      (loginEmail ?? '').isNotEmpty &&
+      (contactPhone ?? '').isEmpty;
 
   /// Profilde gösterilecek giriş bilgisi.
   String get identity => (loginEmail ?? '').isEmpty ? phone : loginEmail!;
@@ -39,6 +56,8 @@ class AppUser {
         role: UserRole.values.byName(j['role'] as String),
         email: j['email'] as String?,
         loginEmail: j['loginEmail'] as String?,
+        contactPhone: j['contactPhone'] as String?,
+        asksContactPhone: j.containsKey('contactPhone'),
       );
 }
 
@@ -98,6 +117,10 @@ class AuthRepository {
     beginSession();
     return AppUser.fromJson(me);
   }
+
+  /// PATCH /users/me — güncel kullanıcıyı döner.
+  Future<AppUser> saveContactPhone(String phone) async => AppUser.fromJson(
+      await _api.patch<Map<String, dynamic>>('/users/me', data: {'contactPhone': phone}));
 
   // ── Cihaz kaydı (push) ──────────────────────────────────────────────
   // Her oturumun numarası vardır. Çıkış başlar başlamaz kapı senkron kapanır; eski oturumdan
