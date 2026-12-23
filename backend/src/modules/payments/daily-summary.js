@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { demoEmailEnabled } from '../auth/identity-policy.js';
 
 const input = z.object({ ownerId: z.guid(), date: z.iso.date() });
 
 // Internal only, no public route. ownerId must come from the authenticated subject.
 // KARAR BEKLİYOR: sales use paid purchase units by order creation day, not settlement time.
-export async function dailySummary(db, subject, day) {
+export async function dailySummary(db, subject, day, env = process.env) {
   const { ownerId, date } = input.parse({ ownerId: subject, date: day });
   // One snapshot, no joins between order units and donation rows.
   const [row] = await db.$queryRaw`
@@ -13,7 +14,8 @@ export async function dailySummary(db, subject, day) {
         (${date}::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul' AS hi
     ), owned AS (
       SELECT b.id FROM "Business" b JOIN "User" u ON u.id = b."ownerId"
-      WHERE u.id = ${ownerId}::uuid AND u.role = 'BUSINESS' AND u."phoneVerified"
+      WHERE u.id = ${ownerId}::uuid AND u.role = 'BUSINESS'
+        AND (u."phoneVerified" OR (${demoEmailEnabled(env)}::boolean AND u."loginEmail" IS NOT NULL))
         AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
     )
     SELECT hi > CURRENT_TIMESTAMP AS "notClosed",

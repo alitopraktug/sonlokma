@@ -81,7 +81,18 @@ test('Istanbul midnight, units, claims, owner isolation and historical carry', {
       category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
     assert.deepEqual(await dailySummary(tx, other, date),
       { date, sold: 0, delivered: 0, claimed: 0, carriedForward: 0 });
-    await tx.user.update({ where: { id: ownerId }, data: { role: 'CUSTOMER' } });
+    const demo = { APP_ENV: 'demo' };
+    await tx.user.update({ where: { id: ownerId }, data: {
+      phone: null, phoneVerified: false, loginEmail: 'business-' + ownerId + '@example.test'
+    } });
+    assert.equal((await dailySummary(tx, ownerId, date, demo))?.sold, 7);
+    assert.equal(await dailySummary(tx, ownerId, date, { APP_ENV: 'production' }), null);
+    await tx.user.update({ where: { id: ownerId }, data: {
+      loginEmail: null, email: 'profile@example.test', phone: '+905' + randomInt(100000000,999999999)
+    } });
+    assert.equal(await dailySummary(tx, ownerId, date, demo), null);
+    await tx.user.update({ where: { id: ownerId }, data: { role: 'CUSTOMER', phoneVerified: true,
+      phone: '+905' + randomInt(100000000,999999999) } });
     assert.equal(await dailySummary(tx, ownerId, date), null);
     throw rollback;
   }), error => error === rollback);
