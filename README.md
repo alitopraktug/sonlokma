@@ -24,7 +24,7 @@ The default Compose configuration supports the local health and documentation ch
 
 | Directory | Responsibility | Owner |
 | --- | --- | --- |
-| `mobile/lib/core`, `mobile/lib/features/customer`, `docs/design`, `web` | Flutter customer experience, shared client code, and product design | Toprak |
+| `mobile/lib/core`, `mobile/lib/features/customer`, `docs/design`, `web` | Flutter customer experience, shared client code, and product design | [@alitopraktug](https://github.com/alitopraktug) |
 | `mobile/lib/features/business` | Flutter business experience | Yusuf |
 | `backend`, `load-tests` | Express API, Prisma and PostgreSQL, and k6 benchmarks | Siret, with separate payment and QR ownership |
 | `backend/src/modules/payments`, `backend/src/modules/qr`, `admin`, `.github/workflows` | Payments, QR pickup, admin, CI, Docker, and deployment | Yusuf |
