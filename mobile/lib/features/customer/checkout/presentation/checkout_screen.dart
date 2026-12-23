@@ -7,6 +7,7 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../discover/presentation/providers/nearby_provider.dart';
 import '../../package_detail/data/package_detail_repository_impl.dart';
+import '../../orders/presentation/orders_providers.dart';
 import 'checkout_parts.dart';
 import 'checkout_controller.dart';
 import 'payment_webview_screen.dart';
@@ -31,11 +32,36 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _pay() async {
+    final provider = checkoutControllerProvider(widget.packageId);
+    final reserved = ref.read(provider);
+    if (reserved is! CheckoutReserved) return;
+    // Sipariş açmadan önce alınır: sayfa açıkken süre dolarsa durum CheckoutExpired olur,
+    // ama havale bu sipariş için yolda olabilir.
+    final order = reserved.order;
     final url = await _ctrl.createPaymentUrl();
-    if (url == null || !mounted) return;
+    if (!mounted) return;
+    if (order.isBankTransfer) {
+      final expired = ref.read(provider) is CheckoutExpired ||
+          !order.reservationExpiresAt.isAfter(DateTime.now());
+      if (url == null && !expired) return; // hata bu ekranda gösterilir
+      if (url != null && !expired) {
+        await ref.read(paymentLauncherProvider)(context, url);
+        if (!mounted) return;
+      }
+      _waitInOrderDetail(order.id);
+      return;
+    }
+    if (url == null) return;
     final result = await ref.read(paymentLauncherProvider)(context, url);
     if (!mounted) return;
     await _ctrl.confirmPayment(result);
+  }
+
+  /// Havale dakikalar sürer; sonucu sipariş detayı sunucudan izler. Kullanıcı burada kalıp
+  /// "Tekrar dene" ile ikinci bir sipariş açmamalı.
+  void _waitInOrderDetail(String orderId) {
+    ref.invalidate(myOrdersProvider);
+    context.go(Routes.orderDetail(orderId));
   }
 
   @override
@@ -88,12 +114,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ReservationCountdown(
                     expiresAt: order.reservationExpiresAt,
                     onExpired: _ctrl.markExpired,
+                    total: order.reservationExpiresAt.difference(order.createdAt),
                   ),
                   const SizedBox(height: 24),
                   CheckoutSummary(
                       packageId: widget.packageId, quantity: order.quantity, total: order.totalPrice),
                   const SizedBox(height: 12),
-                  const PaymentTrustNote(),
+                  PaymentTrustNote(bankTransfer: order.isBankTransfer),
                 ]),
               ),
               const SizedBox(height: 12),
@@ -111,7 +138,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     ? const SizedBox.square(
                         dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.lock_outline),
-                label: Text('Ödemeye geç · ${Fmt.kurus(order.totalPrice)}'),
+                label: Text(
+                    '${order.isBankTransfer ? 'Havale bilgilerini aç' : 'Ödemeye geç'} · ${Fmt.kurus(order.totalPrice)}'),
               ),
             ],
           ),
