@@ -71,8 +71,17 @@ test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf si
     assert.deepEqual(results.map(r => r.status), Array(6).fill(200));
     assert.match((await db.user.findUnique({ where: { id: userId } })).name, /^Ad \d$/);
 
+    const contactPhone = '+905321234567';
+    await db.user.update({ where: { id: ownerId }, data: { contactPhone } });
+    const contact = await fetch(base, { method: 'PATCH', body: JSON.stringify({ contactPhone }),
+      headers: { ...auth, 'Content-Type': 'application/json' } });
+    assert.equal(contact.status, 200);
+    assert.equal((await contact.json()).contactPhone, contactPhone);
+    assert.equal(await db.user.count({ where: { id: { in: [userId, ownerId] }, contactPhone } }), 2);
     const me = await (await fetch(base, { headers: auth })).json();
     assert.equal(me.phoneVerified, true);
+    assert.equal(me.phone, '+905' + n);
+    assert.equal(me.contactPhone, contactPhone);
     // Paketin güncel normal fiyatı (999,99) değil, sipariş anındaki 150,00 kullanılır.
     assert.deepEqual(me.impact, { packagesSaved: 3, moneySaved: 20000 });
 
@@ -86,6 +95,7 @@ test('users/me: silme kilitli, yenileme silinen hesaba token vermez, tasarruf si
     const user = await db.user.findUnique({ where: { id: userId } });
     assert.ok(user.deletedAt);
     assert.equal(user.phone, null);
+    assert.equal(user.contactPhone, null);
     assert.equal(await db.refreshSession.count({ where: { userId } }), 0,
       'yenileme silmeyle yarışsa bile silinen hesaba oturum kalmamalı');
     // Yenileme önce bittiyse yeni oturumu da silme tarafından silinmiştir (yukarıdaki sayım).
