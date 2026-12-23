@@ -52,13 +52,15 @@ uyumluluğunu kontrol edin. Volume silmeyin.
    checkout bağlantısı onaylanınca kullanılmalı. Sunucu sırlarını APK içine
    koymayın. SMTP 587 STARTTLS veya 465 TLS, yetkili gönderen ve test kutusu
    ile kod, tekrar gönderme, süre aşımı ve yanlış kod denemelerini doğrulayın.
-3. FCM_PROJECT_ID bu katmanda boş kalır. #140 birleşmeden ve OTP ile doğrulanmış
-   hesapların outbox kaydı sınanmadan teslim worker'ını açmayın. #150 tüketici
-   modülü tek başına yeterli değildir. server.js şu anda claim worker başlatıyor.
-   Teslim worker başlangıç ve kapanış bağlantısını ayrıca doğrulayın. Ayrı Firebase
-   test projesi, Android paket eşleşmesi ve yetkili test cihazları gerekir. Firebase
-   Admin için yalnız gönderim yetkili çalışma kimliği ve ADC kullanın. Kimlik
-   dosyası gerekiyorsa sadece runtime'a salt okunur bağlayın. Repoya koymayın.
+3. Bu Compose katmanında FCM_PROJECT_ID boş kalır. #140 ile doğrulanmış
+   giriş e-postası ve #150 ile teslim worker modülü main'e alındı. Demo seed
+   için #142'yi içeren bir ağaç kullanın. Worker başlangıcı ve kapanışı için
+   #157 dahil edilene ve mobil hesap izolasyonu doğrulanana kadar teslim
+   bildirimlerini kapalı tutun. Aktivasyon desteği bulunan bir sürümde yalnız
+   demo ortamında PICKUP_NOTIFICATIONS_ENABLED=true ve ayrı FCM_PROJECT_ID
+   kullanın. Android paket eşleşmesini doğrulayın. Firebase Admin için yalnız
+   gönderim yetkili çalışma kimliği ve ADC kullanın. Kimlik dosyası gerekiyorsa
+   sadece runtime'a salt okunur bağlayın. Repoya koymayın.
 4. Ön planda A hesabıyla ödeme beklerken QR kapalı olmalı. Ödeme sonrası teslimde
    sunucu PICKED_UP döndürünce tek uyarı görülmeli. Aynı olayın tekrarı, farklı
    sipariş, ağ kesintisi, A çıkışından sonra B girişi ve eski token ile bildirimde
