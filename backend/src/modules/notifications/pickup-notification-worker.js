@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { clearTimeout, setTimeout } from 'node:timers';
+import { emailLoginEnabled } from '../auth/identity-policy.js';
 
 const maxAttempts = 5;
 const leaseSeconds = 120;
@@ -58,7 +59,7 @@ export async function deliverNextPickupNotification(db, send, options = {}) {
       AND device."userId" = recipient.id AND purchase."userId" = recipient.id
       AND recipient."deletedAt" IS NULL
       AND ((recipient."phoneVerified" AND recipient.phone IS NOT NULL)
-        OR (${env.APP_ENV === 'demo'}::boolean
+        OR (${emailLoginEnabled(env)}::boolean
           AND NULLIF(btrim(to_jsonb(recipient)->>'loginEmail'), '') IS NOT NULL))
       AND purchase.status = 'PICKED_UP' AND purchase."pickedUpAt" IS NOT NULL
       AND purchase.type IN ('PURCHASE', 'CLAIM')
