@@ -54,12 +54,18 @@ class _OrderList extends StatelessWidget {
     final t = Theme.of(context);
     final palette = AppPalette.of(t.brightness);
     final active = items.where(isAwaitingPickup).toList();
-    final past = items.where((o) => !isAwaitingPickup(o)).toList();
+    final unpaid = items.where(isAwaitingPayment).toList();
+    final past = items.where((o) => !isAwaitingPickup(o) && !isAwaitingPayment(o)).toList();
     Widget title(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
           child: Text(text, style: t.textTheme.titleMedium),
         );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+      if (unpaid.isNotEmpty) ...[
+        title('Ödeme bekleyen'),
+        for (final o in unpaid) PendingPaymentCard(o, key: ValueKey(o.id)),
+        const SizedBox(height: 8),
+      ],
       if (active.isNotEmpty) ...[
         title('Teslim alınmayı bekleyen'),
         for (final o in active) ActiveOrderCard(o, key: ValueKey(o.id)),

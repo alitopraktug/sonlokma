@@ -245,7 +245,16 @@ paths:
   /orders:
     post:
       tags: [orders]
-      summary: Paketi 10 dk ayırır (PENDING_PAYMENT)
+      summary: Paketi ayırır (PENDING_PAYMENT)
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre de teslimat bitişini geçmez; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key aynı ödeme seçimi ve aynı sipariş bilgileriyle tekrar kullanılır.
+        Farklı yöntem veya sipariş bilgileriyle tekrar kullanım 409 VALIDATION_ERROR döner.
+        Yeni BANK_TRANSFER rezervasyonu yalnız APP_ENV=demo ve etkin demo havale bayrağıyla kabul edilir;
+        aksi durumda 409 VALIDATION_ERROR döner. Teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -258,13 +267,19 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, example: 1 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: Sipariş oluştu
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '409': { $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /orders/me:
     get:
@@ -359,6 +374,14 @@ paths:
     post:
       tags: [donations]
       summary: Tek ödemede 1–10 askı bağışı. type=DONATION sipariş; ödeme onayında N SuspendedMeal kaydı oluşur.
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre teslimat bitişiyle sınırlıdır; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key farklı yöntem veya sipariş bilgileriyle tekrar kullanılırsa
+        409 VALIDATION_ERROR döner. Yeni BANK_TRANSFER rezervasyonu demo havale bayrağı kapalıysa
+        veya ortam demo değilse 409 VALIDATION_ERROR; teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -371,6 +394,7 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, maximum: 10, example: 3 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: DONATION siparişi (PENDING_PAYMENT); ödeme /orders/{id}/checkout ile
@@ -378,7 +402,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /donations/me:
     get:
@@ -841,6 +869,7 @@ components:
     PackageStatus: { type: string, enum: [ACTIVE, SOLD_OUT, EXPIRED] }
     OrderType: { type: string, enum: [PURCHASE, DONATION, CLAIM] }
     OrderStatus: { type: string, enum: [PENDING_PAYMENT, PAID, PICKED_UP, CANCELLED, EXPIRED] }
+    ReservationPaymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], default: CARD, description: BANK_TRANSFER yalnız demo yapılandırmasında kabul edilir. }
     Allergen:
       type: string
       enum: [GLUTEN, CRUSTACEANS, EGGS, FISH, PEANUTS, SOY, MILK, NUTS, CELERY, MUSTARD, SESAME, SULPHITES, LUPIN, MOLLUSCS]
@@ -899,6 +928,7 @@ components:
         quantity: { type: integer, example: 1 }
         totalPrice: { type: integer, description: kuruş (CLAIM için 0), example: 8990 }
         status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], nullable: true, description: CLAIM ve yöntem seçimi olmayan eski kayıtlar null olabilir. }
         reservationExpiresAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         pickedUpAt: { type: string, format: date-time, nullable: true }
