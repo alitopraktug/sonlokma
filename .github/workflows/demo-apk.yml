@@ -13,6 +13,7 @@ on:
       api_base_url:
         description: "Demo API adresi (https://HOST/api/v1). HOST, DEMO_API_HOST değişkeniyle aynı olmalı"
         required: true
+        default: https://sonlokma.truncgil.com/api/v1
         type: string
       bank_transfer:
         description: "Havale/EFT açık olsun (sunucuda da açıksa)"

@@ -13,6 +13,7 @@ on:
       api_base_url:
         description: "API adresi (https, ör. https://HOST/api/v1)"
         required: true
+        default: https://sonlokma.truncgil.com/api/v1
         type: string
       email_login:
         description: "Giriş e-posta koduyla (kapalıysa SMS)"
