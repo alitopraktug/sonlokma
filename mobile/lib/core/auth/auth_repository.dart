@@ -12,15 +12,42 @@ class AppUser {
     required this.name,
     required this.role,
     this.email,
+    this.loginEmail,
+    this.contactPhone,
+    this.asksContactPhone = false,
   });
 
   final String id;
 
-  /// E.164 (ör. +905321234567).
+  /// E.164 (ör. +905321234567). E-postayla açılan hesapta boş.
   final String phone;
   final String name;
   final UserRole role;
   final String? email;
+
+  /// Kodla doğrulanmış giriş e-postası. Profildeki [email] alanından bağımsızdır.
+  final String? loginEmail;
+
+  /// Kullanıcının bildirdiği iletişim numarası (E.164). SMS ile doğrulanmamıştır ve giriş
+  /// kimliği değildir; [phone] ile karıştırılmamalı.
+  final String? contactPhone;
+
+  /// Sunucu `contactPhone` alanını tanıyor mu? Tanımıyorsa numara kaydedilemez; kullanıcıyı
+  /// geçemeyeceği bir ekranda bırakmamak için sorulmaz.
+  final bool asksContactPhone;
+
+  /// E-postayla giren ve numarası olmayan kullanıcı devam etmeden önce numara girer.
+  bool get needsContactPhone =>
+      asksContactPhone &&
+      role != UserRole.ADMIN &&
+      (loginEmail ?? '').isNotEmpty &&
+      (contactPhone ?? '').isEmpty;
+
+  /// Profilde gösterilecek giriş bilgisi.
+  String get identity => (loginEmail ?? '').isEmpty ? phone : loginEmail!;
+
+  /// Giriş kimliği e-posta mı? Telefon E.164 olduğu için "@" içermez.
+  static bool isEmailIdentity(String value) => value.contains('@');
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] as String,
@@ -28,6 +55,9 @@ class AppUser {
         name: (j['name'] as String?) ?? '',
         role: UserRole.values.byName(j['role'] as String),
         email: j['email'] as String?,
+        loginEmail: j['loginEmail'] as String?,
+        contactPhone: j['contactPhone'] as String?,
+        asksContactPhone: j.containsKey('contactPhone'),
       );
 }
 
@@ -44,14 +74,18 @@ class AuthRepository {
   final ApiClient _api;
   final TokenStorage _storage;
 
+  /// Kontrat tam olarak bir kimlik ister.
+  static Map<String, String> _identity(String value) =>
+      {AppUser.isEmailIdentity(value) ? 'email' : 'phone': value};
+
   /// POST /auth/otp/send — 204. 429 OTP_RATE_LIMITED → ApiError.
-  Future<void> sendOtp(String phone) =>
-      _api.post<dynamic>('/auth/otp/send', data: {'phone': phone}, skipAuth: true);
+  Future<void> sendOtp(String identity) =>
+      _api.post<dynamic>('/auth/otp/send', data: _identity(identity), skipAuth: true);
 
   /// POST /auth/otp/verify. Yeni kullanıcıda [name] ve [kvkkAccepted] zorunlu; [role] yalnız
   /// ilk kayıtta dikkate alınır (CUSTOMER veya BUSINESS, varsayılan CUSTOMER).
   Future<OtpResult> verifyOtp({
-    required String phone,
+    required String identity,
     required String code,
     String? name,
     bool? kvkkAccepted,
@@ -60,7 +94,7 @@ class AuthRepository {
     final res = await _api.post<Map<String, dynamic>>(
       '/auth/otp/verify',
       data: {
-        'phone': phone,
+        ..._identity(identity),
         'code': code,
         if (name != null) 'name': name,
         if (kvkkAccepted != null) 'kvkkAccepted': kvkkAccepted,
@@ -83,6 +117,10 @@ class AuthRepository {
     beginSession();
     return AppUser.fromJson(me);
   }
+
+  /// PATCH /users/me — güncel kullanıcıyı döner.
+  Future<AppUser> saveContactPhone(String phone) async => AppUser.fromJson(
+      await _api.patch<Map<String, dynamic>>('/users/me', data: {'contactPhone': phone}));
 
   // ── Cihaz kaydı (push) ──────────────────────────────────────────────
   // Her oturumun numarası vardır. Çıkış başlar başlamaz kapı senkron kapanır; eski oturumdan

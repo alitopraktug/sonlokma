@@ -17,7 +17,8 @@ export function createQrRouter(
   db,
   authenticate,
   getSecret = () => process.env.QR_SECRET,
-  clock = Date.now
+  clock = Date.now,
+  enqueuePickup
 ) {
   const router = express.Router();
 
@@ -63,7 +64,7 @@ export function createQrRouter(
       const result = await verifyQrTicket(db, {
         userId: req.user.id,
         ...parsed.data
-      }, { secret: getSecret(), clock });
+      }, { secret: getSecret(), clock, enqueuePickup });
 
       return res.status(result.status).json(result.body);
     }

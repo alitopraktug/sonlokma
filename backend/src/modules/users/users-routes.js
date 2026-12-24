@@ -29,13 +29,13 @@ export function createUsersRouter(db, authenticate) {
   router.get('/', authenticate, async (req, res) => {
     const user = await db.user.findFirst({
       where: { id: req.user.id, deletedAt: null },
-      select: { id: true, phone: true, phoneVerified: true, name: true, email: true, role: true }
+      select: { id: true, phone: true, phoneVerified: true, loginEmail: true, name: true, email: true, role: true }
     });
     if (!user) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Tekrar giriş yapın.' });
     return res.json({ ...user, impact: await impactFor(db, user.id) });
   });
 
-  const profileSelect = { id: true, phone: true, phoneVerified: true, name: true, email: true, role: true };
+  const profileSelect = { id: true, phone: true, phoneVerified: true, loginEmail: true, name: true, email: true, role: true };
   const patchInput = z.object({
     name: z.string().trim().min(1).max(80).optional(),
     email: z.email().max(254).nullable().optional()
@@ -68,7 +68,7 @@ export function createUsersRouter(db, authenticate) {
       await tx.pushDevice.deleteMany({ where: { userId: id } });
       await tx.user.update({
         where: { id },
-        data: { deletedAt: new Date(), phone: null, phoneVerified: false, name: null, email: null }
+        data: { deletedAt: new Date(), phone: null, phoneVerified: false, loginEmail: null, name: null, email: null }
       });
       return true;
     });

@@ -1,15 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/auth/auth_controller.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../auth/presentation/contact_phone_screen.dart';
+import '../../../auth/presentation/login_input.dart';
 import '../data/profile_repository_impl.dart';
 import '../domain/profile.dart';
 
+/// Play Store, gizlilik politikasının uygulama içinden de açılabilmesini istiyor.
+final _privacyPolicyUrl = Uri.parse('https://truncgil.com/privacy');
+
+/// Tarayıcı açılamazsa kullanıcı adresi görüp kendisi açabilsin.
+Future<void> _openPrivacyPolicy(BuildContext context) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(_privacyPolicyUrl, mode: LaunchMode.externalApplication);
+  } on PlatformException catch (e) {
+    debugPrint('Gizlilik politikası açılamadı: ${e.code}');
+  }
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      key: const Key('privacy_policy_error'),
+      content: Text('Gizlilik politikası açılamadı: $_privacyPolicyUrl'),
+    ));
+  }
+}
+
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _editPhone(BuildContext context, WidgetRef ref, String current) async {
+    final saved = await Navigator.of(context, rootNavigator: true).push<bool>(
+        MaterialPageRoute(builder: (_) => ContactPhoneScreen(initial: current)));
+    if (saved == true) ref.invalidate(profileProvider);
+  }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
@@ -65,6 +94,22 @@ class ProfileScreen extends ConsumerWidget {
             _ImpactGrid(p.impact),
             const SizedBox(height: 24),
             _ActionsCard(children: [
+              if (p.user.contactPhone case final phone? when phone.isNotEmpty)
+                ListTile(
+                  key: const Key('contact_phone'),
+                  leading: const Icon(Icons.phone_outlined),
+                  title: const Text('Telefon numaran'),
+                  subtitle: Text(LoginInput.pretty(phone)),
+                  trailing: const Icon(Icons.edit_outlined, size: 18),
+                  onTap: () => _editPhone(context, ref, phone),
+                ),
+              ListTile(
+                key: const Key('privacy_policy'),
+                leading: const Icon(Icons.privacy_tip_outlined),
+                title: const Text('Gizlilik politikası'),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () => _openPrivacyPolicy(context),
+              ),
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: const Text('Çıkış yap'),
@@ -107,7 +152,7 @@ class _Header extends StatelessWidget {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name, style: t.textTheme.headlineSmall),
-          Text(p.user.phone, style: t.textTheme.bodyMedium?.copyWith(color: palette.oliveMuted)),
+          Text(p.user.identity, style: t.textTheme.bodyMedium?.copyWith(color: palette.oliveMuted)),
         ]),
       ),
     ]);
