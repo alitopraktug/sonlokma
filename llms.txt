@@ -29,5 +29,5 @@
 
 ## Bağlantılar
 
-- [Ana sayfa](https://sonlokma.truncgil.com/)
-- [Sık sorulan sorular](https://sonlokma.truncgil.com/#sss)
+- [Ana sayfa](https://alitopraktug.github.io/sonlokma/)
+- [Sık sorulan sorular](https://alitopraktug.github.io/sonlokma/#sss)

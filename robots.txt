@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sonlokma.truncgil.com/sitemap.xml
+Sitemap: https://alitopraktug.github.io/sonlokma/sitemap.xml
