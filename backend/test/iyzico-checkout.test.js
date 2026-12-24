@@ -98,3 +98,17 @@ test('rejects captured results with missing, duplicate or inconsistent refund re
     await assert.rejects(checkout.verify(expected), { code: 'IYZICO_UNVERIFIED' });
   }
 });
+
+test('rejects checkout initialization responses with an invalid token binding or unsafe URL', async () => {
+  const valid = { status: 'success', conversationId: expected.attemptId, token: expected.token,
+    paymentPageUrl, signature: sign(expected.attemptId + ':' + expected.token) };
+  for (const invalid of [
+    { ...valid, token: 'other-token' },
+    { ...valid, paymentPageUrl: 'http://example.test/checkout' },
+    { ...valid, signature: '0'.repeat(64) }
+  ]) {
+    const checkout = createIyzicoCheckout(env, async () => reply(invalid));
+    await assert.rejects(checkout.initialize({ ...expected, buyer: {}, billingAddress: {},
+      shippingAddress: {}, title: 'Paket' }), { code: 'IYZICO_UNVERIFIED' });
+  }
+});

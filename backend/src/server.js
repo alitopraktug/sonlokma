@@ -1,8 +1,11 @@
+import { validateProduction } from './production.js';
 import { clearTimeout, setTimeout } from 'node:timers';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 import { app, db } from './app.js';
 import { startClaimNotificationWorker } from './modules/notifications/claim-notification-worker.js';
+
+import { startReservationExpiryWorker } from './modules/orders/reservation-expiry.js';
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -10,16 +13,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 if (process.env.NODE_ENV === 'production') {
-  if (!/^postgres(?:ql)?:\/\//.test(process.env.DATABASE_URL ?? '')) {
-    throw new Error('DATABASE_URL must be a PostgreSQL connection URL.');
-  }
-  if ((process.env.JWT_SECRET?.trim().length ?? 0) < 32) {
-    throw new Error('JWT_SECRET must contain at least 32 characters.');
-  }
-  if (process.env.QR_SECRET !== undefined &&
-      (process.env.QR_SECRET.trim().length < 32 || process.env.QR_SECRET === process.env.JWT_SECRET)) {
-    throw new Error('QR_SECRET must contain at least 32 characters and differ from JWT_SECRET.');
-  }
+  validateProduction(process.env);
 }
 
 try {
@@ -29,6 +23,7 @@ try {
   process.exit(1);
 }
 
+const stopExpiry = process.env.APP_ENV === 'demo' ? startReservationExpiryWorker(db) : undefined;
 const projectId = process.env.FCM_PROJECT_ID?.trim();
 let stopNotifications;
 if (projectId) {
@@ -51,7 +46,8 @@ async function shutdown() {
       new Promise((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
       }),
-      stopNotifications?.()
+      stopNotifications?.(),
+      stopExpiry?.()
     ]);
     await db.$disconnect();
     clearTimeout(timeout);

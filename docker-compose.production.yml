@@ -1,0 +1,6 @@
+# Append after docker-compose.yml and docker-compose.staging.yml.
+name: sonlokma-production
+services:
+  migrate:
+    environment:
+      DATABASE_URL: postgresql://sonlokma:${POSTGRES_PASSWORD:?Missing database password}@db:5432/sonlokma

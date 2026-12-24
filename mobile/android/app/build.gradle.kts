@@ -14,7 +14,7 @@ val keyProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.sonlokma.sonlokma"
+    namespace = "com.truncgil.sonlokma"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -25,7 +25,7 @@ android {
 
     defaultConfig {
         // Mağazada ilk yayından sonra değiştirilemez.
-        applicationId = "com.sonlokma.sonlokma"
+        applicationId = "com.truncgil.sonlokma"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

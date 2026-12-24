@@ -17,7 +17,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1   # gerçek b
 ```
 
 ## Platform ayarları
-**Android:** `android/` klasörü repodadır. `ios/` henüz yok; Mac'te `flutter create --org com.sonlokma --project-name sonlokma --platforms=ios .` ile üretilir (konum için `NSLocationWhenInUseUsageDescription`, QR okutma için `NSCameraUsageDescription` gerekir).
+**Android:** `android/` klasörü repodadır. `ios/` henüz yok; Mac'te `flutter create --org com.truncgil --project-name sonlokma --platforms=ios .` ile üretilir (konum için `NSLocationWhenInUseUsageDescription`, QR okutma için `NSCameraUsageDescription` gerekir).
 
 - Harita OpenStreetMap karolarıyla (`flutter_map`) çizilir, API anahtarı gerekmez. Haritada "© OpenStreetMap" yazısı kalmalı; kullanıcı artarsa karo adresi `osm_tiles.dart` içinden ücretli ya da kendi sunucumuzla değiştirilir.
 - Mağaza imzası `android/key.properties` dosyasından gelir (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`; commit edilmez). Dosya yoksa paket debug anahtarıyla imzalanır ve mağazaya yüklenemez.
