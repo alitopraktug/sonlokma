@@ -10,6 +10,9 @@ import '../domain/order.dart';
 /// Teslim alınmayı bekleyen sipariş mi? Bağış ödendiğinde askıya gider, kullanıcı teslim almaz.
 bool isAwaitingPickup(Order o) => o.status == OrderStatus.PAID && o.type != OrderType.DONATION;
 
+/// Ödemesi beklenen sipariş; süresi dolunca sunucu EXPIRED döner ve geçmişe geçer.
+bool isAwaitingPayment(Order o) => o.status == OrderStatus.PENDING_PAYMENT;
+
 /// Listedeki sipariş türü notu (satın alma için yok).
 String? orderTypeNote(OrderType type) => switch (type) {
       OrderType.PURCHASE => null,
@@ -73,6 +76,49 @@ class ActiveOrderCard extends StatelessWidget {
               ),
             ]),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ödeme bekleyen sipariş: tutar, son saat ve kaldığı yerden devam düğmesi.
+class PendingPaymentCard extends StatelessWidget {
+  const PendingPaymentCard(this.o, {super.key});
+  final Order o;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final palette = AppPalette.of(t.brightness);
+    void open() => context.push(Routes.orderDetail(o.id));
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      color: palette.receipt,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: palette.brick),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(o.packageTitle ?? 'Sürpriz paket', style: t.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              '${Fmt.kurus(o.totalPrice)} · ${DateFormat('HH:mm').format(o.reservationExpiresAt)} saatine kadar öde',
+              style: t.textTheme.bodyMedium?.copyWith(color: palette.oliveMuted),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              key: ValueKey('continue_payment_${o.id}'),
+              onPressed: open,
+              child: const Text('Ödemeye devam et'),
+            ),
+          ]),
         ),
       ),
     );

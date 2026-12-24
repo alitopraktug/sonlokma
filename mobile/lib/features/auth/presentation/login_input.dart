@@ -1,6 +1,7 @@
-/// Telefon ve kod girdisi yardımcıları (müşteri ve işletme girişi ortak).
-abstract final class PhoneInput {
+/// Telefon, e-posta ve kod girdisi yardımcıları (müşteri ve işletme girişi ortak).
+abstract final class LoginInput {
   static final _mobile = RegExp(r'^5[0-9]{9}$');
+  static final _email = RegExp(r'^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$');
   static final _otp = RegExp(r'^[0-9]{6}$');
 
   /// "0532 123 45 67", "532-123-4567", "+90 532…" → "+905321234567". Geçersizse null.
@@ -14,6 +15,19 @@ abstract final class PhoneInput {
   /// "+905321234567" → "+90 ••• ••• 45 67".
   static String mask(String e164) =>
       e164.length < 4 ? e164 : '+90 ••• ••• ${e164.substring(e164.length - 4, e164.length - 2)} ${e164.substring(e164.length - 2)}';
+
+  /// "+905321234567" → "+90 532 123 45 67". Kullanıcı numarasını okuyup kontrol eder.
+  static String pretty(String e164) => e164.replaceFirstMapped(
+      RegExp(r'^\+90(\d{3})(\d{3})(\d{2})(\d{2})$'), (m) => '+90 ${m[1]} ${m[2]} ${m[3]} ${m[4]}');
+
+  /// Backend ile aynı biçim: baştaki/sondaki boşluk atılır, küçük harfe çevrilir. Geçersizse null.
+  static String? toEmail(String input) {
+    final email = input.trim().toLowerCase();
+    return email.length <= 254 && _email.hasMatch(email) ? email : null;
+  }
+
+  static String? validateEmail(String? v) =>
+      toEmail(v ?? '') == null ? 'Geçerli bir e-posta gir (ör. ad@ornek.com)' : null;
 
   static bool isOtp(String input) => _otp.hasMatch(input);
 

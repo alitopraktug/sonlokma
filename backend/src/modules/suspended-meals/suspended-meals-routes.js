@@ -1,19 +1,21 @@
 import express from 'express';
 import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
-import { reserveOrder } from '../orders/order-service.js';
+import { bankTransferEnabled, reserveOrder } from '../orders/order-service.js';
 import { cursorPage, pageCursor, pageLimit } from '../page-cursor.js';
 import { claimMeal } from './suspended-meals-service.js';
 
 const id = z.guid().transform(value => value.toLowerCase());
-const donation = z.object({ packageId: id, quantity: z.number().int().min(1).max(10) });
+const donation = z.object({ packageId: id, quantity: z.number().int().min(1).max(10),
+  paymentMethod: z.enum(['CARD', 'BANK_TRANSFER']).default('CARD') });
 const claim = z.object({ businessId: id });
 const pageQuery = z.object({ cursor: pageCursor, limit: pageLimit });
 const invalid = { code: 'VALIDATION_ERROR', message: 'Askı bilgilerini kontrol edin.' };
 const mealFields = { id: true, businessId: true, donationOrderId: true, status: true,
   createdAt: true, claimedAt: true };
 
-export function createSuspendedMealsRouter(db, authenticate, authenticateClaim, clock = Date.now) {
+export function createSuspendedMealsRouter(db, authenticate, authenticateClaim, clock = Date.now,
+  { allowBankTransfer = bankTransferEnabled() } = {}) {
   const router = express.Router();
   const json = express.json({ limit: '4kb' });
 
@@ -23,7 +25,7 @@ export function createSuspendedMealsRouter(db, authenticate, authenticateClaim, 
     if (!input.success || !key.success) return res.status(400).json(invalid);
     const result = await reserveOrder(db, {
       ...input.data, type: 'DONATION', userId: req.user.id, idempotencyKey: key.data
-    }, clock);
+    }, clock, { allowBankTransfer });
     return res.status(result.status).json(result.body);
   });
 
