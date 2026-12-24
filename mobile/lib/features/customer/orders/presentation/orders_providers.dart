@@ -8,7 +8,7 @@ import '../domain/order.dart';
 /// Bu siparişle ilgili push gelirse (ödendi, teslim edildi) kendini yeniler.
 final orderProvider = FutureProvider.autoDispose.family<Order, String>((ref, id) {
   final sub = ref.read(pushEventBusProvider).stream.listen((e) {
-    if (e.changesOrder && e.orderId == id) ref.invalidateSelf();
+    if (e.mayChange(id)) ref.invalidateSelf();
   });
   ref.onDispose(sub.cancel);
   return ref.watch(ordersRepositoryProvider).getOrder(id);

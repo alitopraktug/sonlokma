@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 
 // Router uygulamanın "composition root"u: feature ekranlarını yalnızca burada import ederiz.
 import '../../features/business/navigation/business_routes.dart';
+import '../../features/auth/presentation/contact_phone_screen.dart';
 import '../../features/auth/presentation/otp_screen.dart';
-import '../../features/auth/presentation/phone_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
 import '../../features/customer/checkout/presentation/checkout_screen.dart';
 import '../../features/customer/discover/presentation/discover_screen.dart';
 import '../../features/customer/orders/presentation/order_detail_screen.dart';
@@ -20,6 +21,9 @@ abstract final class Routes {
   static const splash = '/splash';
   static const login = '/login';
   static const otp = '/login/otp';
+
+  /// E-postayla girenin zorunlu iletişim numarası adımı.
+  static const contactPhone = '/contact-phone';
 
   // CUSTOMER (alt menü sekmeleri: home / orders / profile)
   static const home = '/home';
@@ -43,9 +47,15 @@ String? authRedirect(AsyncValue<AppUser?> auth, String location) {
 
   if (user == null) return onAuthPage ? null : Routes.login;
 
+  if (user.needsContactPhone) {
+    return location == Routes.contactPhone ? null : Routes.contactPhone;
+  }
+
   final isBusiness = user.role == UserRole.BUSINESS;
   final inBusinessArea = location.startsWith(Routes.business);
-  if (onAuthPage || location == Routes.splash) return isBusiness ? Routes.business : Routes.home;
+  if (onAuthPage || location == Routes.splash || location == Routes.contactPhone) {
+    return isBusiness ? Routes.business : Routes.home;
+  }
   // Roller birbirinin alanına giremez (asıl yetki kontrolü backend'de, bu UX katmanı).
   if (isBusiness && !inBusinessArea) return Routes.business;
   if (!isBusiness && inBusinessArea) return Routes.home;
@@ -81,16 +91,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.login,
-        builder: (_, __) => const PhoneScreen(),
+        builder: (_, __) => const LoginScreen(),
         routes: [
           GoRoute(
             path: 'otp',
-            // Telefon yoksa (ör. derin bağlantı) giriş başına dön.
+            // Telefon ya da e-posta yoksa (ör. derin bağlantı) giriş başına dön.
             redirect: (_, s) => s.extra is String ? null : Routes.login,
-            builder: (_, s) => OtpScreen(phone: s.extra! as String),
+            builder: (_, s) => OtpScreen(identity: s.extra! as String),
           ),
         ],
       ),
+      GoRoute(path: Routes.contactPhone, builder: (_, __) => const ContactPhoneScreen()),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => _CustomerShell(shell),
         branches: [
