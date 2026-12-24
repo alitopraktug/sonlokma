@@ -1,0 +1,64 @@
+name: demo-setup
+
+# deploy/KURULUM.md içindeki komutları gerçek Docker ile baştan sona dener.
+on:
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "landing/**"
+      - "docker-compose*.yml"
+      - "backend/Dockerfile"
+      - "backend/prisma/**"
+      - "backend/src/demo/**"
+      - ".github/workflows/demo-setup.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  guide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEMO_ENV: /tmp/sonlokma/demo.env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create settings and refuse empty fields
+        run: |
+          sh deploy/demo.sh init
+          if sh deploy/demo.sh init; then echo "init dosyayı ezdi"; exit 1; fi
+          if sh deploy/demo.sh check; then echo "boş alanlar kabul edildi"; exit 1; fi
+          test "$(stat -c %a "$DEMO_ENV")" = 600
+          sed -i -e "s/^SMTP_HOST=.*/SMTP_HOST='smtp.example.test'/" -e "s/^SMTP_USER=.*/SMTP_USER='test'/" \
+            -e "s/^SMTP_PASSWORD=.*/SMTP_PASSWORD='p\$a b\&c'/" -e "s/^SMTP_FROM=.*/SMTP_FROM='demo@example.test'/" \
+            -e "s/^DEMO_CUSTOMER_EMAIL=.*/DEMO_CUSTOMER_EMAIL='musteri@example.test'/" \
+            -e "s/^DEMO_BUSINESS_EMAIL=.*/DEMO_BUSINESS_EMAIL='isletme@example.test'/" \
+            -e "s/^DEMO_ADMIN_EMAIL=.*/DEMO_ADMIN_EMAIL='yonetici@example.test'/" "$DEMO_ENV"
+      - run: sh deploy/demo.sh check
+      - run: sh deploy/demo.sh start
+      - run: sh deploy/demo.sh seed
+      - name: Check data, repeated seed and restart
+        run: |
+          count() { docker exec sonlokma-demo-db-1 psql -U sonlokma -d sonlokma_demo -Atc 'SELECT count(*) FROM "Package"'; }
+          test "$(count)" = 3
+          sh deploy/demo.sh seed
+          sh deploy/demo.sh stop
+          sh deploy/demo.sh start
+          test "$(count)" = 3
+          sh deploy/demo.sh status
+      - name: Check the site through Caddy
+        run: |
+          docker run -d --name caddy --network host -e SITE_ADDRESS=http://localhost:8080 \
+            -v "$PWD/deploy/Caddyfile.sonlokma:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/landing:/opt/sonlokma/landing:ro" caddy:2-alpine
+          curl --fail --silent --retry 10 --retry-connrefused http://localhost:8080/health | grep -Fx '{"status":"ok"}'
+          code() { curl --silent --output /dev/null --write-out '%{http_code}' "http://localhost:8080$1"; }
+          test "$(code /api/v1/neighborhoods)" = 401
+          test "$(code /docs)" = 404
+          curl --fail --silent http://localhost:8080/ | grep -q SonLokma
+      - name: Show logs on failure
+        if: failure()
+        run: sh deploy/demo.sh logs || true
