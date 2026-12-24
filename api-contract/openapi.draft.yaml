@@ -21,16 +21,20 @@ paths:
     post:
       tags: [auth]
       security: []
-      summary: SMS ile 6 haneli kod gönderir (3 dk geçerli, aynı numaraya 60 sn'de bir)
+      summary: Telefon veya e-posta ile 6 haneli kod gönderir (3 dk geçerli, aynı kimliğe 60 sn'de bir)
+      description: E-posta kanalı demo ortamında ayrıca etkinleştirilir; telefon akışı korunur. Tam olarak bir kimlik alanı gönderilir.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [phone]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
       responses:
         '204': { description: Kod gönderildi }
         '400': { $ref: '#/components/responses/Error' }
@@ -48,9 +52,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [phone, code]
+              required: [code]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
                 code: { type: string, pattern: '^[0-9]{6}$', example: '482913' }
                 name: { type: string, example: Ayşe }
                 role: { $ref: '#/components/schemas/Role' }
@@ -114,7 +122,7 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
     patch:
       tags: [users]
-      summary: Ad ve e-posta güncelleme
+      summary: Ad, e-posta ve iletişim numarası güncelleme
       requestBody:
         required: true
         content:
@@ -124,6 +132,7 @@ paths:
               properties:
                 name: { type: string }
                 email: { type: string, format: email, nullable: true }
+                contactPhone: { $ref: '#/components/schemas/ContactPhone' }
       responses:
         '200':
           description: Güncel profil
@@ -237,7 +246,16 @@ paths:
   /orders:
     post:
       tags: [orders]
-      summary: Paketi 10 dk ayırır (PENDING_PAYMENT)
+      summary: Paketi ayırır (PENDING_PAYMENT)
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre de teslimat bitişini geçmez; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key aynı ödeme seçimi ve aynı sipariş bilgileriyle tekrar kullanılır.
+        Farklı yöntem veya sipariş bilgileriyle tekrar kullanım 409 VALIDATION_ERROR döner.
+        Yeni BANK_TRANSFER rezervasyonu yalnız APP_ENV=demo ve etkin demo havale bayrağıyla kabul edilir;
+        aksi durumda 409 VALIDATION_ERROR döner. Teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -250,13 +268,19 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, example: 1 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: Sipariş oluştu
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '409': { $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /orders/me:
     get:
@@ -340,12 +364,25 @@ paths:
       responses:
         '200': { description: İşlendi }
         '400': { $ref: '#/components/responses/Error' }
+        '503':
+          description: Ödeme sonucu bekleniyor veya sağlayıcı doğrulaması geçici olarak yapılamıyor (SERVICE_UNAVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Askıda yemek ve bağış (Siret kayıt + Yusuf ödeme) ──────────────────────
   /donations:
     post:
       tags: [donations]
       summary: Tek ödemede 1–10 askı bağışı. type=DONATION sipariş; ödeme onayında N SuspendedMeal kaydı oluşur.
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre teslimat bitişiyle sınırlıdır; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key farklı yöntem veya sipariş bilgileriyle tekrar kullanılırsa
+        409 VALIDATION_ERROR döner. Yeni BANK_TRANSFER rezervasyonu demo havale bayrağı kapalıysa
+        veya ortam demo değilse 409 VALIDATION_ERROR; teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -358,6 +395,7 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, maximum: 10, example: 3 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: DONATION siparişi (PENDING_PAYMENT); ödeme /orders/{id}/checkout ile
@@ -365,7 +403,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /donations/me:
     get:
@@ -412,7 +454,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '403': { description: Telefon doğrulanmamış, $ref: '#/components/responses/Error' }
+        '403': { description: Giriş kimliği doğrulanmamış, $ref: '#/components/responses/Error' }
         '409': { description: CLAIM_LIMIT_REACHED veya NO_SUSPENDED_AVAILABLE, $ref: '#/components/responses/Error' }
 
   # ── QR teslim (Yusuf) ──────────────────────────────────────────────────────
@@ -538,6 +580,11 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PackageDetail' }
+        '400':
+          description: Geçersiz paket bilgisi veya ayrılmış stoktan düşük adet (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '404': { $ref: '#/components/responses/Error' }
     delete:
       tags: [business]
@@ -664,7 +711,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
     QrUnauthorized:
-      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon gerekli."
+      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon veya giriş e-postası gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -714,7 +761,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
-      description: "FORBIDDEN: Aktif, telefonu doğrulanmış ADMIN hesabı gerekli."
+      description: "FORBIDDEN: Aktif, giriş kimliği doğrulanmış ADMIN hesabı gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -765,6 +812,18 @@ components:
         - RATE_LIMITED
 
     Phone: { type: string, description: E.164, pattern: '^\+[1-9][0-9]{7,14}$', example: '+905321234567' }
+    ContactPhone:
+      type: string
+      pattern: '^\+905[0-9]{9}$'
+      example: '+905321234567'
+      description: >-
+        Kullanıcının bildirdiği iletişim numarası. SMS ile doğrulanmaz, giriş kimliği değildir ve
+        benzersiz olmak zorunda değildir.
+    LoginEmail:
+      type: string
+      format: email
+      maxLength: 254
+      description: Normalize edilen (trim ve küçük harf) benzersiz giriş kimliği. Profil e-postası ile otomatik hesap bağlanmaz.
     Role: { type: string, enum: [CUSTOMER, BUSINESS, ADMIN], default: CUSTOMER }
 
     TokenPair:
@@ -776,11 +835,13 @@ components:
 
     User:
       type: object
-      required: [id, phone, phoneVerified, name, role]
+      required: [id, phone, phoneVerified, name, role, loginEmail, contactPhone]
       properties:
         id: { type: string, format: uuid }
-        phone: { $ref: '#/components/schemas/Phone' }
-        phoneVerified: { type: boolean, example: true }
+        phone: { type: string, nullable: true, pattern: '^\+[1-9][0-9]{7,14}$', description: E-posta ile açılan hesapta null olabilir. }
+        phoneVerified: { type: boolean, example: true, description: Yalnız gerçek SMS doğrulaması. }
+        loginEmail: { type: string, format: email, nullable: true, description: OTP ile doğrulanmış giriş e-postası; profil e-postasından bağımsızdır. }
+        contactPhone: { type: string, nullable: true, pattern: '^\+905[0-9]{9}$', description: Kullanıcının bildirdiği doğrulanmamış numara; girilmediyse veya hesap silindiyse null. }
         name: { type: string, example: Ayşe }
         email: { type: string, format: email, nullable: true }
         role: { $ref: '#/components/schemas/Role' }
@@ -817,6 +878,7 @@ components:
     PackageStatus: { type: string, enum: [ACTIVE, SOLD_OUT, EXPIRED] }
     OrderType: { type: string, enum: [PURCHASE, DONATION, CLAIM] }
     OrderStatus: { type: string, enum: [PENDING_PAYMENT, PAID, PICKED_UP, CANCELLED, EXPIRED] }
+    ReservationPaymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], default: CARD, description: BANK_TRANSFER yalnız demo yapılandırmasında kabul edilir. }
     Allergen:
       type: string
       enum: [GLUTEN, CRUSTACEANS, EGGS, FISH, PEANUTS, SOY, MILK, NUTS, CELERY, MUSTARD, SESAME, SULPHITES, LUPIN, MOLLUSCS]
@@ -875,6 +937,7 @@ components:
         quantity: { type: integer, example: 1 }
         totalPrice: { type: integer, description: kuruş (CLAIM için 0), example: 8990 }
         status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], nullable: true, description: CLAIM ve yöntem seçimi olmayan eski kayıtlar null olabilir. }
         reservationExpiresAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         pickedUpAt: { type: string, format: date-time, nullable: true }
@@ -899,8 +962,8 @@ components:
         category: { $ref: '#/components/schemas/Category' }
         contentHints: { type: array, items: { type: string } }
         allergens: { type: array, items: { $ref: '#/components/schemas/Allergen' } }
-        originalPrice: { type: integer, description: kuruş }
-        price: { type: integer, description: kuruş }
+        originalPrice: { type: integer, minimum: 1, maximum: 2147483647, description: 'Kuruş, satış fiyatından düşük olamaz.' }
+        price: { type: integer, minimum: 1, maximum: 2147483647, description: 'Satış fiyatı (kuruş).' }
         quantity: { type: integer, minimum: 1 }
         pickupStart: { type: string, format: date-time }
         pickupEnd: { type: string, format: date-time }

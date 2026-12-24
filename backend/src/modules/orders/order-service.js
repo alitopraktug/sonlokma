@@ -1,9 +1,10 @@
 const reservationMs = 10 * 60_000;
+const bankTransferMs = 60 * 60_000;
 const maxTotalPrice = 2_147_483_647;
 
 export const orderFields = {
   id: true, userId: true, packageId: true, type: true, quantity: true, totalPrice: true,
-  status: true, reservationExpiresAt: true, createdAt: true, pickedUpAt: true
+  paymentMethod: true, status: true, reservationExpiresAt: true, createdAt: true, pickedUpAt: true
 };
 
 const conflict = (code, message) => ({ status: 409, body: { code, message } });
@@ -24,7 +25,30 @@ export function lockOrderKey(tx, userId, idempotencyKey) {
   `;
 }
 
-export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, type = 'PURCHASE' }, clock) {
+export const bankTransferEnabled = (env = process.env) =>
+  env.APP_ENV === 'demo' && env.DEMO_BANK_TRANSFER_ENABLED === 'true';
+
+export function reservationDeadline(now, pickupEnd, paymentMethod) {
+  const duration = paymentMethod === 'BANK_TRANSFER' ? bankTransferMs : reservationMs;
+  return new Date(Math.min(now.getTime() + duration, pickupEnd.getTime()));
+}
+
+// Callers hold the package row lock before releasing its orders.
+export async function releaseExpired(tx, packageId, now) {
+  const released = await tx.order.updateManyAndReturn({
+    where: { packageId, type: { in: ['PURCHASE', 'DONATION'] },
+      status: 'PENDING_PAYMENT', reservationExpiresAt: { lte: now } },
+    data: { status: 'EXPIRED' },
+    select: { quantity: true }
+  });
+  return released.reduce((sum, row) => sum + row.quantity, 0);
+}
+
+export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey,
+  type = 'PURCHASE', paymentMethod = 'CARD' }, clock, { allowBankTransfer = false } = {}) {
+  if (!['CARD', 'BANK_TRANSFER'].includes(paymentMethod)) {
+    return Promise.resolve(conflict('VALIDATION_ERROR', 'Ödeme yöntemi geçersiz.'));
+  }
   return db.$transaction(async tx => {
     await lockOrderKey(tx, userId, idempotencyKey);
     const existing = await tx.order.findUnique({
@@ -32,10 +56,15 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
       select: orderFields
     });
     if (existing) {
-      if (existing.type !== type || existing.packageId !== packageId || existing.quantity !== quantity) {
+      if (existing.type !== type || existing.packageId !== packageId || existing.quantity !== quantity ||
+        (existing.paymentMethod ?? 'CARD') !== paymentMethod) {
         return conflict('VALIDATION_ERROR', 'Bu istek anahtarı farklı bir siparişte kullanıldı.');
       }
       return { status: 201, body: orderView(existing, new Date(clock())) };
+    }
+
+    if (paymentMethod === 'BANK_TRANSFER' && !allowBankTransfer) {
+      return conflict('VALIDATION_ERROR', 'Havale ile ödeme bu ortamda etkin değil.');
     }
 
     const [pack] = await tx.$queryRaw`
@@ -50,13 +79,7 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
     }
     const now = new Date(clock());
 
-    const released = await tx.order.updateManyAndReturn({
-      where: { packageId, type: { in: ['PURCHASE', 'DONATION'] },
-        status: 'PENDING_PAYMENT', reservationExpiresAt: { lte: now } },
-      data: { status: 'EXPIRED' },
-      select: { quantity: true }
-    });
-    const available = pack.available + released.reduce((sum, row) => sum + row.quantity, 0);
+    const available = pack.available + await releaseExpired(tx, packageId, now);
     const canSell = pack.status !== 'EXPIRED' && pack.pickupEnd > now;
     const totalPrice = pack.price * quantity;
     const validPrice = Number.isInteger(totalPrice) && totalPrice > 0 && totalPrice <= maxTotalPrice;
@@ -73,8 +96,8 @@ export function reserveOrder(db, { userId, packageId, quantity, idempotencyKey, 
     const order = await tx.order.create({
       data: {
         userId, packageId, quantity, totalPrice, originalUnitPrice: pack.originalPrice,
-        idempotencyKey, type, status: 'PENDING_PAYMENT',
-        createdAt: now, reservationExpiresAt: new Date(now.getTime() + reservationMs)
+        idempotencyKey, type, paymentMethod, status: 'PENDING_PAYMENT',
+        createdAt: now, reservationExpiresAt: reservationDeadline(now, pack.pickupEnd, paymentMethod)
       },
       select: orderFields
     });

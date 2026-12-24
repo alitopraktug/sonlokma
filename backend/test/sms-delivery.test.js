@@ -48,8 +48,12 @@ test('SMS timeout aborts slow provider without leaking payload', async () => {
 });
 
 test('production OTP route returns contract-shaped 503 without a provider', async t => {
-  const keys = ['NODE_ENV', 'SMS_PROVIDER', 'OTP_SECRET', 'JWT_SECRET'];
+  const keys = ['NODE_ENV', 'SMS_PROVIDER', 'OTP_SECRET', 'JWT_SECRET',
+    'REVIEW_PHONE', 'REVIEW_OTP', 'REVIEW_USER_ID'];
   const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  delete process.env.REVIEW_PHONE;
+  delete process.env.REVIEW_OTP;
+  delete process.env.REVIEW_USER_ID;
   process.env.NODE_ENV = 'production';
   process.env.SMS_PROVIDER = 'console';
   process.env.OTP_SECRET = 'a'.repeat(32);

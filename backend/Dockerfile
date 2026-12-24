@@ -17,8 +17,10 @@ USER node
 CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
 
 FROM dependencies AS production-dependencies
-RUN npm prune --omit=dev --omit=peer --no-audit --no-fund \
-    && rm -rf node_modules/prisma node_modules/.bin/prisma
+# Messaging does not use the optional Firestore and Storage clients.
+RUN npm prune --omit=dev --omit=peer --omit=optional --no-audit --no-fund \
+    && rm -rf node_modules/prisma node_modules/.bin/prisma \
+    && node -e "const app = require('firebase-admin/app').initializeApp({ projectId: 'demo-local' }); require('firebase-admin/messaging').getMessaging(app)"
 
 FROM base AS runtime
 # Build and migration stages retain their tooling. The runtime starts Node directly.
