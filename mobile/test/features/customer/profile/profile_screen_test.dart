@@ -75,6 +75,26 @@ void main() {
     expect(find.byKey(const Key('privacy_policy')), findsOneWidget);
   });
 
+  testWidgets('kayıtlı iletişim numarası gösterilir ve değiştirilebilir', (t) async {
+    const saved = AppUser(id: 'u1', name: 'Ali', role: UserRole.CUSTOMER,
+        loginEmail: 'ali@example.com', contactPhone: '+905321234567');
+    when(() => profile.me()).thenAnswer((_) async =>
+        const Profile(user: saved, impact: Impact(packagesSaved: 0, moneySaved: 0)));
+    when(() => auth.saveContactPhone('+905551112233')).thenAnswer((_) async => saved);
+    await pump(t);
+    expect(find.text('+90 532 123 45 67'), findsOneWidget);
+    await t.tap(find.byKey(const Key('contact_phone')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('contact_phone_input')), '555 111 22 33');
+    await t.tap(find.byKey(const Key('contact_phone_submit')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('contact_phone_confirm')));
+    await t.pumpAndSettle();
+    verify(() => auth.saveContactPhone('+905551112233')).called(1);
+    verify(() => profile.me()).called(2);
+    expect(find.byKey(const Key('contact_phone')), findsOneWidget);
+  });
+
   testWidgets('hesap silmede vazgeç → istek gitmez', (t) async {
     await pump(t);
     await openDelete(t);

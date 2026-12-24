@@ -117,7 +117,7 @@ export async function processPickupNotifications(db, send, options = {}) {
   }
 }
 
-// Deliberately not started in server.js until mobile session isolation is agreed.
+// Activated only by the explicit demo notification configuration.
 export function startPickupNotificationWorker(db, send, options = {}) {
   let stopped = false;
   let timer;
