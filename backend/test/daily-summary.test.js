@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { randomInt, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { URL } from 'node:url';
+import { PrismaClient } from '@prisma/client';
+import { dailySummary } from '../src/modules/payments/daily-summary.js';
+
+test('invalid dates and subjects cannot reach the query', async () => {
+  const db = { $queryRaw: () => assert.fail() };
+  await assert.rejects(dailySummary(db, randomUUID(), '2026-02-29'), { name: 'ZodError' });
+  await assert.rejects(dailySummary(db, 'bad', '2026-02-28'), { name: 'ZodError' });
+});
+
+test('closed-day validation distinguishes time errors from missing ownership', async () => {
+  const owner = randomUUID();
+  const db = rows => ({ $queryRaw: async () => rows });
+  assert.equal(await dailySummary(db([]), owner, '2025-06-01'), null);
+  await assert.rejects(dailySummary(db([{ notClosed: true }]), owner, '2025-06-01'),
+    { status: 400, code: 'VALIDATION_ERROR' });
+});
+
+const enabled = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
+test('Istanbul midnight, units, claims, owner isolation and historical carry', { skip: !enabled }, async t => {
+  const url = new URL(process.env.DATABASE_URL);
+  assert.ok(['localhost','127.0.0.1'].includes(url.hostname) &&
+    url.pathname === '/sonlokma_test' && !url.search);
+  const db = new PrismaClient();
+  t.after(() => db.$disconnect());
+  const rollback = new Error('test rollback');
+  await assert.rejects(db.$transaction(async tx => {
+    const ownerId = randomUUID();
+    const businessId = randomUUID();
+    const packageId = randomUUID();
+    const date = '2025-06-01';
+    const start = new Date('2025-05-31T21:00:00Z');
+    const end = new Date('2025-06-01T21:00:00Z');
+    await tx.user.create({ data: { id: ownerId, phoneVerified: true, role: 'BUSINESS',
+      phone: '+905' + randomInt(100000000,999999999) } });
+    const area = await tx.neighborhood.create({ data: { city: randomUUID(), district: 'Test',
+      name: 'Test', lat: 37, lng: 35 } });
+    await tx.business.create({ data: { id: businessId, ownerId, neighborhoodId: area.id, name: 'Test',
+      category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+    await tx.package.create({ data: { id: packageId, businessId, title: 'Test', category: 'CAFE',
+      quantity: 30, available: 10, originalPrice: 200, price: 100, suspendable: true,
+      pickupStart: start, pickupEnd: end, status: 'ACTIVE' } });
+    const order = (type, status, quantity, createdAt, pickedUpAt) => tx.order.create({ data: {
+      userId: ownerId, packageId, type, status, quantity, createdAt, pickedUpAt,
+      idempotencyKey: randomUUID(), totalPrice: type === 'CLAIM' ? 0 : quantity * 100,
+      reservationExpiresAt: end
+    } });
+    await order('PURCHASE','PICKED_UP',2,start,start);
+    await order('PURCHASE','PAID',3,start);
+    await order('PURCHASE','PAID',1,end);
+    await order('PURCHASE','CANCELLED',1,start);
+    await order('PURCHASE','EXPIRED',1,start);
+    const donation = await order('DONATION','PAID',3,start);
+    const claim = await order('CLAIM','PICKED_UP',1,start,start);
+    const later = await order('CLAIM','PAID',1,end);
+    const base = { businessId, donationOrderId: donation.id, createdAt: start };
+    await tx.suspendedMeal.createMany({ data: [
+      { ...base, claimOrderId: claim.id, claimedAt: start, status: 'CLAIMED' },
+      { ...base, claimOrderId: later.id, claimedAt: end, status: 'CLAIMED' },
+      { ...base, status: 'AVAILABLE' }
+    ] });
+    assert.deepEqual(await dailySummary(tx, ownerId, date),
+      { date, sold: 5, delivered: 3, claimed: 1, carriedForward: 2 });
+    assert.equal(await dailySummary(tx, randomUUID(), date), null);
+    const [clock] = await tx.$queryRaw`SELECT to_char(CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Istanbul',
+      'YYYY-MM-DD') AS today`;
+    for (const day of [clock.today, '2099-01-01']) {
+      await assert.rejects(dailySummary(tx, ownerId, day), { status: 400, code: 'VALIDATION_ERROR' });
+    }
+    const late = await order('PURCHASE', 'PENDING_PAYMENT', 2, new Date(end.getTime() - 1));
+    assert.equal((await dailySummary(tx, ownerId, date)).sold, 5);
+    await tx.order.update({ where: { id: late.id }, data: { status: 'PAID' } });
+    assert.equal((await dailySummary(tx, ownerId, date)).sold, 7);
+    const other = randomUUID();
+    await tx.user.create({ data: { id: other, role: 'BUSINESS', phoneVerified: true,
+      phone: '+905' + randomInt(100000000,999999999) } });
+    await tx.business.create({ data: { ownerId: other, neighborhoodId: area.id, name: 'Other',
+      category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+    assert.deepEqual(await dailySummary(tx, other, date),
+      { date, sold: 0, delivered: 0, claimed: 0, carriedForward: 0 });
+    const demo = { APP_ENV: 'demo' };
+    await tx.user.update({ where: { id: ownerId }, data: {
+      phone: null, phoneVerified: false, loginEmail: 'business-' + ownerId + '@example.test'
+    } });
+    assert.equal((await dailySummary(tx, ownerId, date, demo))?.sold, 7);
+    assert.equal(await dailySummary(tx, ownerId, date, { APP_ENV: 'production' }), null);
+    await tx.user.update({ where: { id: ownerId }, data: {
+      loginEmail: null, email: 'profile@example.test', phone: '+905' + randomInt(100000000,999999999)
+    } });
+    assert.equal(await dailySummary(tx, ownerId, date, demo), null);
+    await tx.user.update({ where: { id: ownerId }, data: { role: 'CUSTOMER', phoneVerified: true,
+      phone: '+905' + randomInt(100000000,999999999) } });
+    assert.equal(await dailySummary(tx, ownerId, date), null);
+    throw rollback;
+  }), error => error === rollback);
+});
