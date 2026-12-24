@@ -1,25 +1,13 @@
-# SonLokma Admin Panel
+# SonLokma admin
 
-Yoneticiye ozel isletme basvurusu inceleme arayuzu.
+Serve this directory on the same HTTPS origin as /api/v1, with JavaScript MIME types for .js and .mjs.
+The API requires a pre-existing ADMIN account and a configured SMS provider.
+No registration, role selection or privilege assignment is performed here.
 
-## Local preview
+The access token stays in memory for up to ten minutes. Sign-out clears this tab only.
+Refresh tokens are discarded. Expiry or loss of authorization requires OTP sign-in again.
+Use the first page refresh after a failed decision. Decisions are never retried automatically.
 
-Open index.html in a browser for a static layout preview.
-
-## Current status
-
-- Responsive business approval layout.
-- Pending application table and decision controls.
-- No fake application data or simulated decisions.
-- All mutation controls remain disabled.
-
-## Integration prerequisites
-
-- Approved admin API contract.
-- Server-side ADMIN role authorization.
-- Secure authentication and session handling.
-- Cursor pagination and conflict handling.
-- Audit logging and PostgreSQL integration tests.
-- Approved metrics schema.
-
-This preview must not be exposed as a production admin panel.
+Run offline client checks with node --test admin/session.test.mjs.
+Real SMS and staging verification are separate launch gates.
+Donation reporting and abuse monitoring are disabled pending contract approval.

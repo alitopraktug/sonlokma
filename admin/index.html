@@ -27,71 +27,41 @@
         <p>İşletme başvurularını inceleyin ve değerlendirin.</p>
       </header>
 
-      <section class="notice" role="status">
-        <strong>Entegrasyon bekleniyor</strong>
-        <p>Admin API kontratı henüz onaylanmadı.
-        Başvuru verileri ve karar işlemleri şu anda kullanılamıyor.</p>
-      </section>
-
-      <section class="metrics" aria-label="Başvuru istatistikleri">
-        <article class="metric">
-          <strong id="pending-count">—</strong>
-          <span>İnceleme bekliyor</span>
-        </article>
-        <article class="metric">
-          <strong>—</strong>
-          <span>Bugün onaylanan</span>
-        </article>
-        <article class="metric">
-          <strong>—</strong>
-          <span>Bugün reddedilen</span>
-        </article>
-      </section>
-
-      <section class="card">
-        <div class="section-heading">
-          <h2>Bekleyen başvurular</h2>
-          <button disabled>Yenile</button>
-        </div>
-        <div class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>İşletme</th>
-                <th>Kategori</th>
-                <th>Adres</th>
-                <th>Durum</th>
-              </tr>
-            </thead>
-            <tbody id="applications">
-              <tr>
-                <td colspan="4" class="empty">
-                  Başvuru verileri henüz alınamıyor.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="eyebrow">Seçili başvuru</div>
-        <h2>İşletme bilgileri</h2>
-        <p>İncelemek için bir başvuru seçilmelidir.</p>
-
+      <p role="status" class="notice" id="status">Yönetici hesabınızla giriş yapın.</p>
+      <form id="login" class="card" method="post">
+        <label>Telefon numarası
+          <input id="phone" type="tel" autocomplete="tel" placeholder="+90…" pattern="[+][1-9][0-9]{7,14}" required>
+        </label>
+        <label hidden id="verify">SMS kodu
+          <input id="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled required>
+        </label>
         <div class="actions">
-          <button class="primary" disabled>
-            Başvuruyu onayla
-          </button>
-          <button class="secondary" disabled>
-            Başvuruyu reddet
-          </button>
+          <button class="primary" id="submit">Kod gönder</button>
+          <button type="button" id="restart" hidden>Baştan başla</button>
         </div>
-      </section>
-
-      <footer>
-        SonLokma · Admin paneli · Entegrasyon öncesi taslak
-      </footer>
+      </form>
+      <div id="panel" hidden>
+        <section class="card">
+          <div class="section-heading"><h2>Bekleyen başvurular</h2><button id="logout">Çıkış</button></div>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>İşletme</th><th>Kategori</th><th>Adres</th></tr></thead>
+              <tbody id="applications"></tbody>
+            </table>
+          </div>
+          <div class="actions"><button id="reload">Yenile</button><button id="next">Sonraki sayfa</button></div>
+        </section>
+        <section class="card" id="detail" hidden>
+          <div class="eyebrow">Seçili başvuru</div>
+          <h2 id="name"></h2>
+          <p id="address"></p>
+          <div class="actions">
+            <button class="primary" id="approve">Başvuruyu onayla</button>
+            <button class="secondary" id="reject">Başvuruyu reddet</button>
+          </div>
+        </section>
+      </div>
+      <footer>SonLokma · Yönetim paneli</footer>
     </main>
   </div>
 </body>

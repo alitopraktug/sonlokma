@@ -7,6 +7,7 @@ import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/formatters.dart';
 import '../domain/order.dart';
+import 'awaiting_transfer_panel.dart';
 import 'order_cards.dart';
 import 'orders_providers.dart';
 import 'resume_payment_button.dart';
@@ -37,6 +38,9 @@ class OrderDetailScreen extends ConsumerWidget {
               leading: StatusIcon(o.status),
               title: Text(statusText(o), style: Theme.of(context).textTheme.titleMedium),
             ),
+            if (o.status == OrderStatus.PENDING_PAYMENT && o.isBankTransfer)
+              AwaitingTransferPanel(order: o),
+            if (o.status == OrderStatus.EXPIRED && o.isBankTransfer) const LateTransferNote(),
             ListTile(title: const Text('Paket'), subtitle: Text(o.packageTitle ?? '—')),
             if (o.businessName != null)
               ListTile(title: const Text('İşletme'), subtitle: Text(o.businessName!)),
@@ -61,7 +65,8 @@ class OrderDetailScreen extends ConsumerWidget {
                 icon: const Icon(Icons.qr_code_2),
                 label: const Text('Teslim QR kodunu göster'),
               ),
-            if (o.status == OrderStatus.PENDING_PAYMENT) ResumePaymentButton(order: o),
+            if (o.status == OrderStatus.PENDING_PAYMENT && !o.isBankTransfer)
+              ResumePaymentButton(order: o),
           ]),
         ),
       ),
