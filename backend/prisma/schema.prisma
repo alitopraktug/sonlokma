@@ -76,6 +76,7 @@ enum Allergen {
 model User {
   id             String     @id @default(uuid()) @db.Uuid
   phone          String?    @unique @db.VarChar(16)
+  contactPhone   String?    @db.VarChar(13)
   phoneVerified  Boolean    @default(false)
   name           String?
   email          String?

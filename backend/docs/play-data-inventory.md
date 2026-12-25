@@ -12,6 +12,7 @@ with the company and mobile/deployment owners before answering the form.
 | Data | Where/purpose | Storage or transfer |
 | --- | --- | --- |
 | Phone number, verified flag, name, optional email, user UUID/role, acceptance timestamp | OTP, profile and account management | PostgreSQL User; profile API returns own fields. Phone and OTP will be delivered to the selected SMS processor once integrated. No real SMS adapter is enabled today. |
+| Unverified contact phone (`contactPhone`) | User-provided number for order-related contact; separate from login identity | Nullable PostgreSQL User field; no uniqueness or SMS verification. Returned to the authenticated account only, not to businesses or payment providers by this change. No change to verified `phone`. |
 | OTP challenge | Verification, cooldown and attempt limit | PostgreSQL stores keyed phone digest, challenge digest, timestamps, failures/lock; not the plain OTP. Development console mode is not production. Retention/cleanup of expired challenge rows needs a confirmed policy. |
 | Authentication tokens | Sign-in and session rotation | Access token contains subject/role; refresh digest and expiry in PostgreSQL. Mobile tokens use secure storage. Credentials must not enter logs or Git. |
 | Customer location and search filters | Nearby packages, map and neighborhood search | Geolocator coordinates (mobile serializes to five decimals for coordinate searches) or selected neighborhood ID sent to own API. Catalog queries use coordinates for distance, not a persistent customer-location column. Verify proxy/access logs, cache and actual precision; location is optional with fallback. |
@@ -58,7 +59,7 @@ do not declare device fingerprint/risk monitoring as implemented.
 Authenticated `DELETE /api/v1/users/me` returns 204 on success. In one
 transaction it locks the active user row, removes refresh sessions and push
 devices (dependent queued notifications cascade), sets deletedAt and nulls
-phone/name/email, and resets the verified flag. Inactive accounts are rejected
+phone/name/email/loginEmail/contactPhone, and resets the verified flag. Inactive accounts are rejected
 by access-token and refresh checks; the mobile account deletion action calls
 this route. The user row, UUID, role, timestamps, order/payment/QR/claim
 history and business/admin references remain; this is pseudonymization/removal
