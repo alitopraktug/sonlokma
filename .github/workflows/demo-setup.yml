@@ -59,6 +59,13 @@ jobs:
           test "$(code /api/v1/neighborhoods)" = 401
           test "$(code /docs)" = 404
           curl --fail --silent http://localhost:8080/ | grep -q SonLokma
+      - name: Report disk usage
+        run: |
+          docker system df
+          docker image ls
+          docker exec sonlokma-demo-db-1 du -sh /var/lib/postgresql/data
+          docker stats --no-stream --format "{{.Name}} {{.MemUsage}}"
+          du -sh . .git
       - name: Show logs on failure
         if: failure()
         run: sh deploy/demo.sh logs || true
