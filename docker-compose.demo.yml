@@ -1,0 +1,93 @@
+# Third layer only. Use a fresh Compose project and separate volume.
+services:
+  preflight:
+    image: node:22-alpine
+    network_mode: none
+    read_only: true
+    restart: "no"
+    volumes:
+      - ./deploy/demo-guard.mjs:/demo-guard.mjs:ro
+    command: ["node", "/demo-guard.mjs"]
+    environment:
+      APP_ENV: demo
+      DEMO_PROJECT: ${COMPOSE_PROJECT_NAME:?}
+      DEMO_HOST: ${DEMO_HOST:?}
+      DEMO_PORT: ${BACKEND_PORT:?}
+      IYZICO_API_KEY: ${DEMO_IYZICO_API_KEY:?}
+      IYZICO_SECRET_KEY: ${DEMO_IYZICO_SECRET_KEY:?}
+      IYZICO_CALLBACK_URL: ${DEMO_IYZICO_CALLBACK_URL:?}
+      EMAIL_OTP_PROVIDER: smtp
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      SMTP_FROM: ${SMTP_FROM:?}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      DEMO_BANK_TRANSFER_ENABLED: ${DEMO_BANK_TRANSFER_ENABLED:-false}
+      DEMO_PREFLIGHT: "1"
+      DEMO_DATABASE_URL: ${DATABASE_URL:?}
+      DEMO_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DEMO_RUNTIME_PASSWORD: ${RUNTIME_DB_PASSWORD:?}
+  db:
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: sonlokma_demo
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sonlokma", "-d", "sonlokma_demo"]
+  migrate:
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://sonlokma:${POSTGRES_PASSWORD:?}@db:5432/sonlokma_demo
+  provision:
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    command:
+      - |
+        test "$${#RUNTIME_DB_PASSWORD}" -ge 32
+        test "$$RUNTIME_DB_PASSWORD" != "$$PGPASSWORD"
+        case "$$RUNTIME_DB_PASSWORD" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        exec psql -X -h db -U sonlokma -d sonlokma_demo -f /runtime.sql
+  backend:
+    volumes:
+      - ./deploy/demo-guard.mjs:/demo-guard.mjs:ro
+    command: ["node", "--import", "/demo-guard.mjs", "src/server.js"]
+    environment:
+      APP_ENV: demo
+      DEMO_PROJECT: ${COMPOSE_PROJECT_NAME:?}
+      DEMO_HOST: ${DEMO_HOST:?}
+      DEMO_PORT: ${BACKEND_PORT:?}
+      IYZICO_API_KEY: ${DEMO_IYZICO_API_KEY:?}
+      IYZICO_SECRET_KEY: ${DEMO_IYZICO_SECRET_KEY:?}
+      IYZICO_CALLBACK_URL: ${DEMO_IYZICO_CALLBACK_URL:?}
+      EMAIL_OTP_PROVIDER: smtp
+      SMTP_HOST: ${SMTP_HOST:?}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      SMTP_FROM: ${SMTP_FROM:?}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      DEMO_BANK_TRANSFER_ENABLED: ${DEMO_BANK_TRANSFER_ENABLED:-false}
+      DATABASE_URL: postgresql://sonlokma_runtime:${RUNTIME_DB_PASSWORD:?}@db:5432/sonlokma_demo
+      SMS_PROVIDER: ""
+      FCM_PROJECT_ID: ""
+  seed:
+    profiles: ["fixtures"]
+    build:
+      context: ./backend
+      target: runtime
+      additional_contexts:
+        contract: ./api-contract
+    depends_on:
+      provision:
+        condition: service_completed_successfully
+    command: ["node", "src/demo/seed-cli.js"]
+    environment:
+      APP_ENV: demo
+      DATABASE_URL: postgresql://sonlokma:${POSTGRES_PASSWORD:?}@db:5432/sonlokma_demo
+      DEMO_SEED_CONFIRM: ${DEMO_SEED_CONFIRM:-}
+      DEMO_CUSTOMER_EMAIL: ${DEMO_CUSTOMER_EMAIL:-}
+      DEMO_BUSINESS_EMAIL: ${DEMO_BUSINESS_EMAIL:-}
+      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}

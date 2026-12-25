@@ -12,7 +12,7 @@ export function validate(env) {
       || host === env.STAGING_HOST) return false;
   if (!/^[1-9]\d{3,4}$/.test(env.BACKEND_PORT) || Number(env.BACKEND_PORT) < 1024
       || Number(env.BACKEND_PORT) > 65535) return false;
-  return !Object.keys(env).some(k => /^(REVIEW_|IYZICO_)/.test(k) && env[k]);
+  return env.APP_ENV !== 'demo' && !Object.keys(env).some(k => /^(REVIEW_|IYZICO_|DEMO_|EMAIL_OTP_|SMTP_)/.test(k) && env[k]);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
