@@ -13,7 +13,13 @@ on:
       api_base_url:
         description: "API adresi (https, ör. https://HOST/api/v1)"
         required: true
+        default: https://sonlokma.truncgil.com/api/v1
         type: string
+      email_login:
+        description: "Giriş e-posta koduyla (kapalıysa SMS)"
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -118,7 +124,12 @@ jobs:
       - name: Build release AAB
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
-        run: flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+          EMAIL_LOGIN: ${{ inputs.email_login }}
+        # BANK_TRANSFER bilerek yok: havale yalnızca demo APK'sında açılabilir.
+        run: >-
+          flutter build appbundle --release
+          --dart-define=API_BASE_URL="$API_BASE_URL"
+          --dart-define=EMAIL_LOGIN="$EMAIL_LOGIN"
 
       - name: Remove signing key
         if: always()
