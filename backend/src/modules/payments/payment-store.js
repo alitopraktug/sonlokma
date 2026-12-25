@@ -19,7 +19,7 @@ function digestToken(token) {
 async function lockReservation(tx, orderId, packageId) {
   // The reservation code locks Package before updating Orders for that package.
   const [pack] = await tx.$queryRaw`
-    SELECT id, "businessId", "pickupEnd", status::text AS status
+    SELECT id, title, "businessId", "pickupEnd", status::text AS status
     FROM "Package" WHERE id = ${packageId}::uuid FOR UPDATE
   `;
   const [order] = await tx.$queryRaw`
@@ -36,7 +36,7 @@ function reservationIsUsable(order, pack, now, minimumMs = 0) {
     Math.min(order.reservationExpiresAt.getTime(), pack.pickupEnd.getTime()) - now.getTime() > minimumMs;
 }
 
-export async function reservePaymentAttempt(db, { orderId, userId }) {
+export async function reservePaymentAttempt(db, { orderId, userId, paymentMethod = 'CARD' }, { inspectBank = false, existingOnly = false } = {}) {
   if (!uuid(orderId) || !uuid(userId)) throw paymentError('NOT_FOUND');
   return db.$transaction(async tx => {
     const reference = await tx.order.findFirst({
@@ -45,20 +45,42 @@ export async function reservePaymentAttempt(db, { orderId, userId }) {
     if (!reference) throw paymentError('NOT_FOUND');
     const { order, pack, now } = await lockReservation(tx, orderId, reference.packageId);
     if (order?.userId !== userId) throw paymentError('NOT_FOUND');
-    const user = await tx.user.findFirst({
-      where: { id: userId, deletedAt: null, phoneVerified: true, phone: { not: null } },
-      select: { id: true }
-    });
-    if (!user || !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
+    const demo = process.env.APP_ENV === 'demo';
+    const bank = demo && process.env.DEMO_BANK_TRANSFER_ENABLED === 'true';
+    if ((order.paymentMethod ?? 'CARD') !== paymentMethod ||
+        !(paymentMethod === 'CARD' || (bank && paymentMethod === 'BANK_TRANSFER'))) {
       throw paymentError('CHECKOUT_UNAVAILABLE');
     }
-    const active = await tx.paymentAttempt.findFirst({
-      where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true }
+    const identity = [{ phoneVerified: true, phone: { not: null } }];
+    if (demo) identity.push({ loginEmail: { not: '' } });
+    const user = await tx.user.findFirst({
+      where: { id: userId, deletedAt: null, OR: identity },
+      select: { id: true }
     });
+    if (!user || !pack) throw paymentError('CHECKOUT_UNAVAILABLE');
+    if (order.status === 'EXPIRED' || (order.status === 'PENDING_PAYMENT' &&
+        (pack.status === 'EXPIRED' || order.reservationExpiresAt <= now || pack.pickupEnd <= now))) {
+      throw paymentError('RESERVATION_EXPIRED');
+    }
+    if (!reservationIsUsable(order, pack, now)) throw paymentError('CHECKOUT_UNAVAILABLE');
+    if (paymentMethod === 'CARD' && !reservationIsUsable(order, pack, now, minimumCheckoutMs)) {
+      throw paymentError('RESERVATION_TOO_SHORT');
+    }
+    const active = await tx.paymentAttempt.findFirst({
+      where: { orderId, state: { in: ['INITIALIZING', 'OPEN'] } }, select: { id: true, state: true, tokenDigest: true, amountKurus: true }
+    });
+    if (inspectBank && paymentMethod === 'BANK_TRANSFER' && active?.state === 'OPEN' &&
+        active.amountKurus === order.totalPrice) {
+      return { existing: active, deadline: Math.min(+order.reservationExpiresAt, +pack.pickupEnd), now: +now };
+    }
+    if (existingOnly) throw paymentError('CHECKOUT_UNAVAILABLE');
     if (active) throw paymentError('CHECKOUT_IN_PROGRESS');
-    return tx.paymentAttempt.create({
+    // Validate local prerequisites under the existing package lock, before INITIALIZING.
+    if (!pack.title?.trim()) throw paymentError('CHECKOUT_UNAVAILABLE');
+    const attempt = await tx.paymentAttempt.create({
       data: { orderId: order.id, amountKurus: order.totalPrice }
     });
+    return { ...attempt, title: pack.title };
   });
 }
 
