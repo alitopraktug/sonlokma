@@ -76,6 +76,8 @@ curl http://127.0.0.1:3301/health
 
 ## 5. Alan adını ve HTTPS'i bağla
 
+> **Önce okuyun:** Bu bölümdeki adımlar `/api/v1` adresini internete açar. Demo şu an e-postayla kayda açık, adresi bilen herkes yeni müşteri veya işletme hesabı açabilir. Kayıt izinli adres listesiyle sınırlanmadan ya da sunucuya erişim kısıtı konulmadan, bu kısıt denenip doğrulanmadan ve ekipten onay gelmeden aşağıdaki komutların hiçbirini çalıştırmayın. Bu uyarı Caddy, Nginx veya başka bir vekil, hangi yolu seçerseniz seçin geçerlidir.
+
 **Sunucuda başka site yoksa:**
 
 ```sh
@@ -85,8 +87,6 @@ systemctl reload caddy
 ```
 
 Caddy sertifikayı kendisi alır ve yeniler.
-
-Demo e-postayla kayda açıktır, adresi bilen herkes hesap açabilir. Kayıt izinli adreslerle sınırlanana kadar bu adımı ekipten onay gelmeden yapmayın.
 
 **Caddy'de başka siteler varsa** mevcut dosyayı ezmeyin, `deploy/Caddyfile.sonlokma` içindeki bloğu dosyanın sonuna ekleyin.
 
