@@ -89,7 +89,7 @@ img { display: block; max-width: 100%; height: auto; }
 .tour-steps p { margin-top: 8px; max-width: 44ch; color: var(--muted); }
 .tour-steps img { margin-top: 20px; border: 1px solid var(--line); border-radius: 24px; }
 .tour .note { margin-top: 32px; color: var(--muted); }
-.phone { display: none; }
+.phone, .tour-nav { display: none; }
 
 .live.tour { padding-block: 0; height: 640vh; }
 .live .tour-stage { position: sticky; top: 0; display: grid; align-items: center; height: 100vh; height: 100svh; overflow: hidden; }
@@ -174,6 +174,9 @@ img { display: block; max-width: 100%; height: auto; }
   .live .tour-steps li { padding-block: 0; }
   .live .tour-steps li::before { top: -4px; }
   .live .tour-steps li:not(.on) { display: none; }
+  .live .tour-nav { order: 3; display: flex; gap: 12px; width: 100%; max-width: 480px; }
+  .tour-nav button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .tour-nav [aria-disabled="true"] { color: var(--muted); cursor: default; }
   .shop-status { grid-column: auto; }
 }
 @media (max-width: 640px) {
@@ -190,6 +193,21 @@ img { display: block; max-width: 100%; height: auto; }
   .tour-steps { grid-template-columns: minmax(0, 1fr); }
   .sides { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .slip { padding: 36px 24px; }
+}
+/* Yatay telefon: ekran sağda, etkin adım ve düğmeler solda. */
+@media (max-width: 900px) and (max-height: 520px) {
+  .live .tour-grid { grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; justify-items: start; }
+  .live .phone { grid-area: 1 / 2 / 3 / 3; height: 92svh; padding: 5px; border-radius: 24px; }
+  .live .screen { border-radius: 19px; }
+  .live .tour-steps { grid-area: 1 / 1; align-self: end; }
+  .live .tour-nav { grid-area: 2 / 1; align-self: start; }
+}
+@media (min-width: 901px) and (max-height: 520px) {
+  .live .tour-copy h2, .live .note { display: none; }
+  .live .tour-steps { margin-top: 0; }
+  .live .tour-steps li { padding-block: 2px; }
+  .live .phone { height: 92svh; padding: 5px; border-radius: 24px; }
+  .live .screen { border-radius: 19px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

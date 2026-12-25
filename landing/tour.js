@@ -46,6 +46,8 @@
     const next = Math.min(steps.length - 1, Math.floor(time + 0.1));
     if (next === current) return;
     current = next;
+    prev.setAttribute('aria-disabled', next === 0);
+    forward.setAttribute('aria-disabled', next === steps.length - 1);
     steps.forEach((step, i) => {
       step.classList.toggle('on', i === next);
       step.querySelector('button').setAttribute('aria-current', i === next ? 'step' : 'false');
@@ -55,6 +57,11 @@
   const trigger = ScrollTrigger.create({
     trigger: tour, start: 'top top', end: 'bottom bottom', scrub: 0.4, animation: tl,
   });
+  const goTo = (i) => {
+    if (!steps[i]) return;
+    const time = i ? i + 0.5 : 0;
+    scrollTo({ top: trigger.start + (trigger.end - trigger.start) * (time / tl.duration()), behavior: 'smooth' });
+  };
   steps.forEach((step, i) => {
     step.dataset.no = i + 1;
     const title = step.querySelector('h3');
@@ -63,11 +70,20 @@
     button.textContent = title.textContent;
     title.replaceChildren(button);
     // Başlığa basınca tur o adımın sonuna gider; sunumda ileri geri atlamak için de kullanışlı.
-    button.addEventListener('click', () => {
-      const time = i ? i + 0.5 : 0;
-      scrollTo({ top: trigger.start + (trigger.end - trigger.start) * (time / tl.duration()), behavior: 'smooth' });
-    });
+    button.addEventListener('click', () => goTo(i));
   });
+  // Telefonda yalnız etkin adım görünür; geçiş bu iki düğmeyle yapılır.
+  const nav = document.createElement('div');
+  nav.className = 'tour-nav';
+  const [prev, forward] = [['Önceki', -1], ['Sonraki', 1]].map(([text, move]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.addEventListener('click', () => goTo(current + move));
+    nav.append(button);
+    return button;
+  });
+  tour.querySelector('.tour-steps').after(nav);
   show(0);
   tl.eventCallback('onUpdate', () => show(tl.time()));
 })();
