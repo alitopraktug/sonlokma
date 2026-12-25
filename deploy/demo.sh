@@ -80,6 +80,7 @@ case $1 in
     echo "Backend hazır: http://127.0.0.1:$BACKEND_PORT/health" ;;
   seed)
     load
+    node deploy/demo-preflight.mjs
     DEMO_SEED_CONFIRM=sonlokma_demo dc --profile fixtures run --build --rm --no-deps seed ;;
   status) load; dc ps --all ;;
   logs) load; dc logs --tail 100 backend ;;

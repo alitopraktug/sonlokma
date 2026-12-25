@@ -86,6 +86,8 @@ systemctl reload caddy
 
 Caddy sertifikayı kendisi alır ve yeniler.
 
+Demo e-postayla kayda açıktır, adresi bilen herkes hesap açabilir. Kayıt izinli adreslerle sınırlanana kadar bu adımı ekipten onay gelmeden yapmayın.
+
 **Caddy'de başka siteler varsa** mevcut dosyayı ezmeyin, `deploy/Caddyfile.sonlokma` içindeki bloğu dosyanın sonuna ekleyin.
 
 **Nginx veya başka bir vekil kullanıyorsanız** `/api/v1/` ve `/health` isteklerini yolu değiştirmeden `http://127.0.0.1:3301` adresine yönlendirin, kalan istekler için `/opt/sonlokma/landing` klasörünü yayınlayın.
@@ -128,8 +130,11 @@ Tüm komutlar `/opt/sonlokma` içinde çalışır.
 Örnek paketler gece yarısı biter. Her sabah yenilensin isterseniz `crontab -e` ile ekleyin (sunucu saat dilimine göre):
 
 ```cron
+PATH=/usr/local/bin:/usr/bin:/bin
 0 8 * * * cd /opt/sonlokma && sh deploy/demo.sh seed
 ```
+
+`command -v node` başka bir klasör gösteriyorsa onu da `PATH` satırına ekleyin.
 
 `docker compose down --volumes` çalıştırmayın, veritabanını siler.
 
