@@ -10,7 +10,8 @@ Canlı hesaplar gelmeden akışı baştan sona göstermek için (#136).
 
 | Adım | Sahibi | Takip | Durum |
 | --- | --- | --- | --- |
-| Demo sunucusu, HTTPS ve SMTP | Yusuf, erişim şirketten | #130, #144 | Compose ve ön kontrol hazır; sunucu, alt alan adı ve SMTP hesabı bekleniyor |
+| Demo sunucusu, HTTPS ve SMTP | Yusuf, erişim şirketten | #130, #144, #171 | Kurulumu şirket yapacak; #144 ve kurulum rehberi (#171) birleşmeyi bekliyor |
+| Demo kaydını izinli e-postalarla sınırlamak. Bitmeden sunucu herkese açılmaz | Siret | #171 | Açık |
 | Havale/EFT ödemesi (iyzico sandbox) | Yusuf | #129, #93, #102, #145 | Taslak; rezervasyon süresi (#141) main'de |
 | İşletme akışı: başvuru, siparişler, askı havuzu, gün sonu | Yusuf | #131, #100, #101, #110, #113, #119, #120 | Ekranlar taslakta, backend uçları açık |
 | Demo APK ve gerçek telefonda deneme | Toprak | #135, #166 | Sunucuyu bekliyor |
@@ -23,7 +24,7 @@ Bunlar bitmeden uygulama gerçek kullanıcıya açılamaz.
 | --- | --- | --- | --- |
 | Yayında e-posta girişi | Siret | #160, #165 | Taslak; ayar varsayılan olarak kapalı |
 | Ödeme başlatma, QR teslim ve yönetim paneli girişinin e-posta kimliğini yayında da kabul etmesi. Bitmeden e-posta girişi yayında açılmaz | Yusuf | #165 | Açık |
-| İletişim numarasının sunucuda saklanması | Siret | #160, #164 | Taslak; mobil ekran (#162) main'de |
+| İletişim numarasının sunucuda saklanması | Siret | #160, #164 | İncelemede; mobil ekran (#162) main'de |
 | Ödeme: checkout başlatma, iyzico geri dönüşü ve gerçek ödeme denemesi | Yusuf | #19, #93, #102, #145 | Taslak |
 | Checkout alıcı bilgileri: elden teslimde adres kaynağı, kimlik numarası ve telefon gerekliliğinin iyzico ile teyidi | Yusuf | #49 | Açık |
 | İşletme başvurusu (`/business/apply`) | Yusuf | #19, #100, #101 | Kontrat onaylı, backend taslak |
