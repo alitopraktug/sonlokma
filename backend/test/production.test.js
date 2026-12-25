@@ -24,3 +24,14 @@ for (const key of ['JWT_SECRET', 'OTP_SECRET', 'QR_SECRET']) {
     });
   }
 }
+
+
+test('production email opt-in requires valid SMTP, never console', () => {
+  const smtp = { ...valid, NODE_ENV: 'production', EMAIL_LOGIN_ENABLED: 'true',
+    EMAIL_OTP_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.invalid', SMTP_PORT: '587',
+    SMTP_USER: 'example', SMTP_PASSWORD: 'test-only', SMTP_FROM: 'sender@example.invalid' };
+  assert.doesNotThrow(() => validateProduction(smtp));
+  assert.throws(() => validateProduction({ ...valid, EMAIL_LOGIN_ENABLED: 'true' }), /SMTP/);
+  assert.throws(() => validateProduction({ ...smtp, EMAIL_OTP_PROVIDER: 'console' }), /SMTP/);
+  assert.throws(() => validateProduction({ ...valid, EMAIL_LOGIN_ENABLED: 'yes' }), /EMAIL_LOGIN_ENABLED/);
+});
