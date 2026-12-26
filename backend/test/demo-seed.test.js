@@ -8,7 +8,8 @@ import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js
 import { createBusinessPackagesRouter } from '../src/modules/business/package-routes.js';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
-import { applyDemoFixtures, readDemoSeedConfig, seedDemo } from '../src/demo/demo-seed.js';
+import { applyDemoFixtures, pickupWindow, readDemoSeedConfig, readPhotoBase, seedDemo } from '../src/demo/demo-seed.js';
+import { businesses as shops, pastOrders, photoUrl } from '../src/demo/demo-catalog.js';
 
 const config = {
   APP_ENV: 'demo', DEMO_SEED_CONFIRM: 'sonlokma_demo',
@@ -40,6 +41,38 @@ test('demo seed verifies actual database name before allowing writes', async () 
     { ...config, APP_ENV: 'production' }), /requires APP_ENV/);
 });
 
+test('demo catalogue is complete and priced like a real surplus package', () => {
+  const packs = shops.flatMap(shop => shop.packages);
+  assert.equal(shops.filter(shop => shop.owner === 'demo').length, 1);
+  assert.equal(new Set(shops.map(shop => shop.name)).size, shops.length);
+  for (const shop of shops) assert.ok(shop.donated < shop.packages[0].quantity);
+  for (const pack of packs) {
+    assert.ok(pack.hints.length > 0 && pack.scene);
+    assert.ok(pack.price >= pack.original * 0.3 && pack.price <= pack.original * 0.5, pack.title);
+  }
+});
+
+test('demo pickup windows always stay open for at least an hour', () => {
+  for (const shop of shops) {
+    for (const time of ['08:00', '18:30', '21:30', '23:50']) {
+      const now = new Date('2026-12-18T' + time + ':00+03:00');
+      const window = pickupWindow(shop, '2026-12-18', now);
+      assert.ok(window.pickupEnd > window.pickupStart);
+      assert.ok(window.pickupEnd - now >= 3600_000);
+    }
+  }
+});
+
+test('demo photos are optional and only accept an https folder', () => {
+  assert.equal(readPhotoBase({}), null);
+  assert.equal(photoUrl(null, shops[0], shops[0].packages[0]), null);
+  const base = readPhotoBase({ DEMO_IMAGE_BASE_URL: 'https://example.invalid/demo/' });
+  assert.equal(photoUrl(base, shops[0], shops[0].packages[0]), 'https://example.invalid/demo/bakery-simit.jpg');
+  for (const value of ['http://example.invalid/demo/', 'https://example.invalid/demo', 'demo/']) {
+    assert.throws(() => readPhotoBase({ DEMO_IMAGE_BASE_URL: value }), /https folder/);
+  }
+});
+
 const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
 
 test('demo fixtures are visible and idempotent, without resetting stock (rollback-only PostgreSQL test)',
@@ -58,14 +91,13 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
         assert.ok(users.every(user => user.phone === null && !user.phoneVerified && !user.deletedAt));
         const owner = users.find(user => user.role === 'BUSINESS');
         const businesses = await tx.business.findMany({
-          where: { neighborhood: { district: 'Demo İlçe', city: 'İstanbul',
-            name: { in: ['Demo Mahalle A', 'Demo Mahalle B', 'Demo Mahalle C'] } } },
+          where: { name: { in: shops.map(shop => shop.name) } },
           include: { owner: true }
         });
-        assert.equal(businesses.length, 3);
+        assert.equal(businesses.length, shops.length);
         assert.ok(businesses.every(business => business.status === 'APPROVED'));
-        assert.equal(new Set(businesses.map(business => business.ownerId)).size, 3);
-        const bakery = businesses.find(business => business.category === 'BAKERY');
+        assert.equal(new Set(businesses.map(business => business.ownerId)).size, shops.length);
+        const bakery = businesses.find(business => business.name === shops[0].name);
         assert.equal(bakery.ownerId, owner.id);
         assert.equal(await tx.business.count({ where: { ownerId: owner.id, status: 'APPROVED' } }), 1);
         for (const business of businesses.filter(business => business.id !== bakery.id)) {
@@ -77,13 +109,20 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
         }
         const ids = businesses.map(business => business.id);
         const where = { businessId: { in: ids } };
-        const packs = await tx.package.findMany({ where });
-        assert.equal(packs.length, 3);
-        assert.ok(packs.every(pack => pack.status === 'ACTIVE' && pack.available === 7 &&
-          pack.pickupStart <= now && pack.pickupEnd > now));
+        const daily = shops.flatMap(shop => shop.packages).length;
+        const total = daily + pastOrders.length;
+        const donated = shops.reduce((sum, shop) => sum + shop.donated, 0);
+        const packs = await tx.package.findMany({ where: { ...where, status: 'ACTIVE' } });
+        assert.equal(packs.length, daily);
+        assert.ok(packs.every(pack => pack.available > 0 && pack.pickupEnd > now && pack.photoUrl === null));
+        assert.ok(packs.filter(pack => pack.businessId === bakery.id).every(pack => pack.pickupStart <= now));
+        const customer = users.find(user => user.role === 'CUSTOMER');
+        const history = await tx.order.findMany({ where: { userId: customer.id } });
+        assert.equal(history.length, pastOrders.length);
+        assert.ok(history.every(order => order.status === 'PICKED_UP' && order.pickedUpAt < now));
         assert.equal(await tx.suspendedMeal.count({ where: { ...where, status: 'AVAILABLE',
-          donationOrder: { type: 'DONATION', status: 'PAID' } } }), 3);
-        await tx.package.update({ where: { id: packs[0].id }, data: { available: 6 } });
+          donationOrder: { type: 'DONATION', status: 'PAID' } } }), donated);
+        await tx.package.update({ where: { id: packs[0].id }, data: { available: 1 } });
 
         // Exercise the real business HTTP router and its PostgreSQL owner check
         // inside the same rollback-only fixture transaction.
@@ -114,22 +153,24 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
 
         // Reproduce the old seed's ownership assignment, then repair it without resetting stock.
         await tx.business.updateMany({ where: { id: { in: ids } }, data: { ownerId: owner.id } });
+        await tx.business.update({ where: { id: bakery.id }, data: { name: 'Demo Fırın' } });
         await applyDemoFixtures(tx, emails, new Date(now.getTime() + 60_000), key);
         const restored = await tx.business.findMany({ where: { id: { in: ids } } });
+        assert.equal(restored.find(row => row.id === bakery.id).name, shops[0].name);
         for (const business of businesses) {
           assert.equal(restored.find(row => row.id === business.id).ownerId, business.ownerId);
         }
-        assert.equal(await tx.package.count({ where }), 4);
-        assert.equal(await tx.suspendedMeal.count({ where }), 3);
+        assert.equal(await tx.package.count({ where }), total + 1);
+        assert.equal(await tx.suspendedMeal.count({ where }), donated);
         assert.equal(await tx.business.count({ where: { ownerId: owner.id } }), 1);
         await applyDemoFixtures(tx, emails, new Date(now.getTime() + 120_000), key);
         const rerun = await tx.business.findMany({ where: { id: { in: ids } } });
         for (const business of businesses) {
           assert.equal(rerun.find(row => row.id === business.id).ownerId, business.ownerId);
         }
-        assert.equal(await tx.package.count({ where }), 4);
+        assert.equal(await tx.package.count({ where }), total + 1);
         assert.equal(await tx.user.count({ where: { loginEmail: { in: Object.values(emails) } } }), 3);
-        assert.equal((await tx.package.findUniqueOrThrow({ where: { id: packs[0].id } })).available, 6);
+        assert.equal((await tx.package.findUniqueOrThrow({ where: { id: packs[0].id } })).available, 1);
         throw rollback;
       }, { timeout: 30_000 }), error => error === rollback);
       assert.equal(await db.user.count({ where: { loginEmail: { in: Object.values(emails) } } }), 0);
