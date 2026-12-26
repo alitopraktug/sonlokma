@@ -1,62 +1,138 @@
-# SonLokma
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-koyu.png">
+    <img src="docs/brand/logo-acik.png" alt="SonLokma" width="420">
+  </picture>
+</p>
 
-SonLokma helps bakeries, cafés, restaurants, and markets sell surplus food in discounted surprise packages. Customers browse nearby packages, reserve and pay for them, and collect them in store using a QR code. They can also donate a meal that someone else can claim for free.
+<p align="center"><strong>Gün sonunda kalan yemek çöpe gitmesin.</strong></p>
 
-## Run the backend locally
+<p align="center">
+  <a href="https://github.com/alitopraktug/sonlokma/actions/workflows/backend.yml"><img src="https://github.com/alitopraktug/sonlokma/actions/workflows/backend.yml/badge.svg?branch=main" alt="Backend testleri"></a>
+  <a href="https://github.com/alitopraktug/sonlokma/actions/workflows/mobile.yml"><img src="https://github.com/alitopraktug/sonlokma/actions/workflows/mobile.yml/badge.svg?branch=main" alt="Mobil testleri"></a>
+</p>
 
-Install Docker with Linux container support and Docker Compose 2.17 or later with BuildKit enabled. From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a unique URL-safe local password and generate independent `JWT_SECRET` and `OTP_SECRET` values of at least 32 characters. Keep `BACKEND_PORT=3000` or change it if that port is in use.
+<p align="center">
+  <a href="https://sonlokma.truncgil.com">Tanıtım sayfası</a> ·
+  <a href="docs/is-surecleri.md">İş süreçleri</a> ·
+  <a href="docs/development.md">Development guide (English)</a>
+</p>
 
-```sh
-docker compose config --quiet
-docker compose up --build --wait
-docker compose ps
+SonLokma; fırın, kafe, lokanta ve marketlerin gün sonunda satamadığı yemekleri indirimli sürpriz pakete dönüştüren mobil uygulamadır. Müşteri yakınındaki paketi ayırır, öder ve QR kodla işletmeden teslim alır. İsterse bir paketi de askıya bırakır.
+
+| Kim | Ne kazanır |
+| --- | --- |
+| **İşletme** | Çöpe gidecek üründen gelir elde eder, yeni müşteriye ulaşır |
+| **Müşteri** | Mahallesindeki yemeği daha uygun fiyata alır |
+| **İhtiyaç sahibi** | Askıdaki paketi ücretsiz teslim alır |
+
+## Ekranlar
+
+| Keşfet | Paket | Teslim fişi |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/kesfet-vitrin.png" alt="Yakındaki paketlerin listesi" width="230"> | <img src="docs/screenshots/paket-detay.png" alt="Paket ayrıntısı" width="230"> | <img src="docs/screenshots/teslim-fisi.png" alt="QR kodlu teslim fişi" width="230"> |
+
+Ekranlardaki işletmeler ve fiyatlar örnektir.
+
+## Nasıl çalışır
+
+```mermaid
+flowchart TD
+    subgraph HAZIRLIK["1 · İşletme hazırlığı"]
+        A[İşletme başvurur] --> B{Yönetici onayladı mı?}
+        B -- Hayır --> C[Başvuru reddedilir]
+        B -- Evet --> D[Gün sonunda kalan ürünü<br/>paket olarak yayınlar]
+    end
+
+    subgraph SATIS["2 · Satın alma"]
+        E[Müşteri yakınındaki paketi bulur] --> F{Stok var mı?}
+        F -- Hayır --> G[Paket tükendi]
+        F -- Evet --> H[Paket 10 dakika ayrılır]
+        H --> I{Süresinde ödendi mi?}
+        I -- Hayır --> J[Stok yeniden satışa açılır]
+        I -- Evet --> K[Sipariş onaylanır]
+    end
+
+    subgraph TESLIM["4 · Teslim"]
+        L[Müşteri teslim saatinde<br/>QR veya kısa kodu gösterir] --> M{Kod geçerli mi?}
+        M -- Hayır --> N[Teslim yapılmaz,<br/>kod yenilenebilir]
+        M -- Evet --> O([Paket teslim edildi])
+    end
+
+    subgraph ASKI["3 · Askıda yemek"]
+        P[(Askı havuzu)] --> R[İhtiyacı olan biri<br/>ücretsiz alır]
+    end
+
+    D --> E
+    K -- Kendisi için --> L
+    K -- Askı için --> P
+    R --> L
+
+    classDef sonuc fill:#3B3F22,stroke:#3B3F22,color:#F6EFE2
+    classDef karar fill:#D9BE91,stroke:#B4532A,color:#3B3F22
+    class O sonuc
+    class B,F,I,M karar
 ```
 
-Compose starts PostgreSQL 16 and the Node.js 22 backend. The separate migration service applies Prisma migrations before the backend starts. With the default port, open these local endpoints:
+Askıda yemek, sipariş durumları ve ödeme akışı [iş süreçleri](docs/is-surecleri.md) belgesinde ayrıntılı anlatılır.
 
-- [Health check](http://127.0.0.1:3000/health) returns `{"status":"ok"}`.
-- [Interactive API reference](http://127.0.0.1:3000/docs) is served by Scalar.
-- [OpenAPI YAML](http://127.0.0.1:3000/docs/openapi.yaml) contains the API schema served by the running backend. The repository source is [the OpenAPI draft](api-contract/openapi.draft.yaml).
+## Durum
 
-The default Compose configuration supports the local health and documentation checks. Local OTP and authenticated catalog calls use the configured secrets in development mode. The [catalog benchmark guide](load-tests/README.md) shows how to run those endpoints with a dedicated database. Stop the Compose stack with `docker compose down` to keep the local PostgreSQL volume for the next run.
+Uygulama henüz mağazada değil ve gerçek ödeme almıyor.
 
-## Architecture
-
-| Directory | Responsibility | Owner |
-| --- | --- | --- |
-| `mobile/lib/core`, `mobile/lib/features/customer`, `docs/design`, `web` | Flutter customer experience, shared client code, and product design | Toprak |
-| `mobile/lib/features/business` | Flutter business experience | Yusuf |
-| `backend`, `load-tests` | Express API, Prisma and PostgreSQL, and k6 benchmarks | Siret, with separate payment and QR ownership |
-| `backend/src/modules/payments`, `backend/src/modules/qr`, `admin`, `.github/workflows` | Payments, QR pickup, admin, CI, Docker, and deployment | Yusuf |
-| `api-contract` | Shared OpenAPI contract | Team |
-
-Authentication uses phone OTP with JWT access tokens and refresh-token rotation. The backend uses Firebase Cloud Messaging for push notifications when configured.
-
-## Backend release readiness (17 December 2026)
-
-The backend is not yet ready for public production traffic. A passing CI run does not replace live integration checks.
-
-| Release gate | Status and remaining verification |
+| Bölüm | Durum |
 | --- | --- |
-| SMS sign-in ([#84](https://github.com/alitopraktug/sonlokma/issues/84)) | Provider-independent delivery and safe OTP reservation handling are merged ([#85](https://github.com/alitopraktug/sonlokma/pull/85)). Normal production OTP returns 503 until a real provider is selected and configured. Verify delivery on a real phone without logging the code. |
-| Play review account ([#109](https://github.com/alitopraktug/sonlokma/issues/109)) | Dedicated, opt-in demo OTP is merged ([#112](https://github.com/alitopraktug/sonlokma/pull/112)); no real demo account or live login has been verified. Coordinate the separate Compose layer (#117), isolated CUSTOMER test account and three protected environment settings with deployment owner. |
-| Payments and business onboarding ([#19](https://github.com/alitopraktug/sonlokma/issues/19)) | Checkout initiation, payment callback and business application/package routes are not yet connected on the main branch. Finalize buyer data and neighborhood selection in the shared contract, then test the approved routes against the payment sandbox. |
-| Donations and push delivery ([#18](https://github.com/alitopraktug/sonlokma/issues/18)) | The PostgreSQL callback test in [#93](https://github.com/alitopraktug/sonlokma/pull/93) covers duplicate callbacks, a different user's claim and a single queued donor notification using a test provider. Real payment, actual FCM delivery and account-switch isolation on a device remain unverified. |
-| Staging ([#22](https://github.com/alitopraktug/sonlokma/issues/22)) | A company-approved HTTPS endpoint and configuration are required. Verify migrations, health and API documentation on the internal network, then exercise OTP, catalog, orders, donations, claims and push delivery. |
-| Account deletion and data safety ([#24](https://github.com/alitopraktug/sonlokma/issues/24)) | Main backend CI passed 87/87, including account deletion and session/device races. See the [draft technical data inventory](backend/docs/play-data-inventory.md) for retained records, external recipients and live/device checks pending company approval. |
-| Deployment security ([#24](https://github.com/alitopraktug/sonlokma/issues/24)) | Review the remaining dependency and runtime image scan findings before allowing real traffic; confirm the final merged build and staging checks. |
+| Paket keşfi, sipariş ve stok ayırma | Hazır |
+| QR kod ve kısa kodla teslim (backend) | Hazır |
+| Askıda yemek (backend) | Hazır, gerçek ödemeyle denenmedi |
+| Tanıtım sayfası | Yayında |
+| İşletme başvurusu ve işletme ekranları | Geliştiriliyor |
+| Ödeme bağlantısı (iyzico) | Geliştiriliyor |
+| Google Play yayını | Hazırlanıyor |
 
-Keep `SMS_PROVIDER`, provider credentials, `FCM_PROJECT_ID` and Google Application Default Credentials in environment configuration. Never commit credentials or Firebase service-account JSON. The deployment owner supplies the staging endpoint and authorized access; real SMS, payment and push tests must use approved test accounts, not production customer data.
+Kalan işler [yayın kontrol listesinde](docs/yayin-kontrol-listesi.md).
 
-The release-readiness checks are pending until the team has recorded the live test results. Do not close the donation issue or publish the production release solely because isolated tests passed.
+## Mimari
 
-## Validation and contributions
+```mermaid
+flowchart LR
+    M[Mobil uygulama<br/>Flutter] --> API[API<br/>Node.js · Express]
+    Y[Yönetim paneli] --> API
+    API --> DB[(PostgreSQL)]
+    API -.-> O[iyzico<br/>ödeme]
+    API -.-> F[Firebase<br/>bildirim]
+    API -.-> E[E-posta veya SMS<br/>giriş kodu]
+```
 
-- [Catalog benchmark and baseline](load-tests/README.md) covers neighborhood search and nearby package listing.
-- [Contribution guide](CONTRIBUTING.md) covers branch names, reviews, and API contract changes. Open a PR against `main` with passing checks and team review. Keep credentials in local environment configuration.
+Kesik çizgiler dış servislerdir. Canlı ortamda henüz doğrulanmadılar.
 
-## Roadmap
+| Klasör | İçerik |
+| --- | --- |
+| [`mobile`](mobile/README.md) | Müşteri ve işletme uygulaması |
+| [`backend`](docs/development.md) | API, veritabanı ve arka plan işleri |
+| [`admin`](admin/README.md) | İşletme onay paneli |
+| [`api-contract`](api-contract/openapi.draft.yaml) | Ortak API sözleşmesi |
+| [`deploy`](deploy/production.md) | Sunucu kurulumu, yedek ve izleme |
+| `landing` | Tanıtım sayfası |
+| [`docs`](docs/design/README.md) | Tasarım ve ürün belgeleri |
 
-- Week 1 (25 Nov–2 Dec): design, API contract, backend foundation, and phone sign-in.
-- Week 2 (3–9 Dec): discovery, purchase, QR pickup, and suspended meal donations and claims.
-- Week 3 (10–16 Dec): landing page, Docker, deployment, app stores, and v1.0.0.
+## Geliştirme
+
+```sh
+cp .env.example .env
+docker compose up --build --wait
+```
+
+Önce `.env` içindeki parola ve gizli anahtarları doldurun. Ayrıntılar [geliştirme rehberinde](docs/development.md), ekip kuralları [katkı rehberinde](CONTRIBUTING.md).
+
+## Ekip
+
+| Kişi | Alan |
+| --- | --- |
+| [Toprak](https://github.com/alitopraktug) | Müşteri uygulaması, tasarım, yayın |
+| [Siret](https://github.com/siretulasli) | Backend ve veritabanı |
+| [Yusuf](https://github.com/RuzgarTugtek) | Ödeme, işletme uygulaması, sunucu |
+
+## Kullanım hakkı
+
+Bu ticari bir projedir ve açık kaynak lisansı yoktur. Kod ve görseller izin alınmadan kopyalanamaz, dağıtılamaz veya ticari olarak kullanılamaz.
