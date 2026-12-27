@@ -152,33 +152,46 @@
       </div>
     </section>
 
-    <section id="nasil" class="how wrap">
-      <div class="how-copy">
-        <h2>Paketi ayır, öde, teslim saatinde al</h2>
-        <ol>
-          <li>
-            <h3>Yakınındaki paketi bul</h3>
-            <p>Konumunu aç ya da mahalleni seç. Paketleri listede veya haritada fiyatı ve teslim saatiyle görürsün.</p>
-          </li>
-          <li>
-            <h3>İçinde ne olabileceğine bak</h3>
-            <p>Her pakette genellikle neler olduğu ve olası alerjenler yazar. Uygunsa ayırıp uygulamadan ödersin.</p>
-          </li>
-          <li>
-            <h3>İşletmede kodunu okut</h3>
-            <p>Teslim saatinde git, uygulamadaki QR kodu göster. Kamera okumazsa altındaki kısa kod yeterli.</p>
-          </li>
-        </ol>
-      </div>
-      <div class="shots">
-        <figure>
-          <div class="shot"><img src="img/ekran-paket.png" alt="Paket ekranı: Ev Yemeği Kutusu, teslim saati, genellikle içinde olanlar ve alerjenler" width="390" height="1330" loading="lazy"></div>
-          <figcaption>Paket ayrıntısı, örnek paket</figcaption>
-        </figure>
-        <figure>
-          <div class="shot"><img src="img/ekran-fis.png" alt="Teslim fişi ekranı: QR kod ve kısa kod" width="390" height="844" loading="lazy"></div>
-          <figcaption>Teslim fişi, örnek sipariş</figcaption>
-        </figure>
+    <section id="nasil" class="tour">
+      <div class="tour-stage">
+        <div class="wrap tour-grid">
+          <div class="tour-copy">
+            <h2>Paketi ayır, öde, teslim saatinde al</h2>
+            <ol class="tour-steps">
+              <li>
+                <h3>Yakınındaki paketi bul</h3>
+                <p>Paketleri listede veya haritada fiyatı ve teslim saatiyle görürsün.</p>
+                <img src="img/tur-kesfet2.webp" alt="Keşfet ekranı: Ev Yemeği Kutusu ₺119,90, normal fiyatı ₺320,00" width="780" height="1688" loading="lazy">
+              </li>
+              <li>
+                <h3>İçinde ne olabileceğine bak</h3>
+                <p>Her pakette genellikle neler olduğu ve olası alerjenler yazar.</p>
+                <img src="img/tur-paket.webp" alt="Paket ekranı: teslim saati, genellikle içinde olanlar ve alerjenler" width="780" height="1688" loading="lazy">
+              </li>
+              <li>
+                <h3>Ayır ve öde</h3>
+                <p>Paket 10 dakika senin için bekler. Ödemeyi uygulamadan yaparsın.</p>
+                <img src="img/tur-odeme.webp" alt="Ödeme ekranı: 10 dakikalık geri sayım ve sipariş özeti" width="780" height="1688" loading="lazy">
+              </li>
+              <li>
+                <h3>İşletmede kodunu okut</h3>
+                <p>Teslim saatinde git, QR kodu göster. Kamera okumazsa kısa kod yeterli.</p>
+                <img src="img/tur-fis.webp" alt="Teslim fişi: QR kod ve K7M2Q9 kısa kodu" width="780" height="1688" loading="lazy">
+              </li>
+              <li>
+                <h3>İstersen askıya bırak</h3>
+                <p>Fazladan ödediğin paketi ihtiyacı olan biri ücretsiz alır.</p>
+                <img src="img/tur-aski.webp" alt="Askıya bırak penceresi: iki paket seçili" width="780" height="1688" loading="lazy">
+              </li>
+              <li>
+                <h3>İşletme aynı uygulamadan yönetir</h3>
+                <p>Kalan ürünleri paket yapar, stoğu ve teslim saatini tek ekranda görür.</p>
+                <img src="img/tur-isletme.webp" alt="İşletme ekranı: yayındaki ve tükenen paketler" width="780" height="1688" loading="lazy">
+              </li>
+            </ol>
+            <p class="note">Ekranlar uygulamadan alındı. İşletmeler ve fiyatlar örnektir.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -269,5 +282,8 @@
     addEventListener('pageshow', () => document.querySelector('#ornek input:checked')
       .dispatchEvent(new Event('change', { bubbles: true })));
   </script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.1/gsap.min.js" integrity="sha512-VMHB/Dy1/3d+djJPdMhxbplbZgbfPNHy+yWCxB1MSrwUEcNE+gnviL/DwlGsh9wwobnRTiQc6ChK2ZoJamshXA==" crossorigin="anonymous"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.15.1/ScrollTrigger.min.js" integrity="sha512-D5qw2l97FMLBYpI6cEo6DrCnswh1uRJUPWZnFz31dip5SubdDrsNB/crWM38QEvZbRDobtyvxFRPx9o0ksViMg==" crossorigin="anonymous"></script>
+  <script defer src="tour.js"></script>
 </body>
 </html>

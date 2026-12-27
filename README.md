@@ -112,7 +112,7 @@ Kesik çizgiler dış servislerdir. Canlı ortamda henüz doğrulanmadılar.
 | [`backend`](docs/development.md) | API, veritabanı ve arka plan işleri |
 | [`admin`](admin/README.md) | İşletme onay paneli |
 | [`api-contract`](api-contract/openapi.draft.yaml) | Ortak API sözleşmesi |
-| [`deploy`](deploy/production.md) | Sunucu kurulumu, yedek ve izleme |
+| [`deploy`](deploy/KURULUM.md) | Demo sunucusu kurulumu, [canlı ortam, yedek ve izleme](deploy/production.md) |
 | `landing` | Tanıtım sayfası |
 | [`docs`](docs/design/README.md) | Tasarım ve ürün belgeleri |
 

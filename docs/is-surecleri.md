@@ -76,11 +76,11 @@ sequenceDiagram
         S->>S: Siparişi ödendi yap
         S-->>U: Teslim kodu alınabilir
     else Süre doldu veya tutar farklı
-        S->>S: İade kaydı aç
+        S->>S: İade kaydı aç (hedef)
     end
 ```
 
-Aynı istek iki kez gelirse ikinci sipariş açılmaz. Ödeme başlatma ve iyzico geri dönüşü henüz `main` dalına bağlı değil, takibi [#19](https://github.com/alitopraktug/sonlokma/issues/19).
+Aynı istek iki kez gelirse ikinci sipariş açılmaz. Şemadaki ödeme sonucu ve iade kaydı adımları hedeflenen davranıştır: ödeme başlatma ve iyzico geri dönüşü henüz `main` dalına bağlı değil, takibi [#19](https://github.com/alitopraktug/sonlokma/issues/19).
 
 ## Henüz karar verilmeyenler
 

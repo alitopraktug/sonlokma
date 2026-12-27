@@ -6,7 +6,7 @@ import { deliverSms } from './sms-delivery.js';
 
 const minute = 60_000;
 const userFields = { id: true, name: true, email: true, phone: true, role: true,
-  phoneVerified: true, loginEmail: true, kvkkAcceptedAt: true };
+  phoneVerified: true, contactPhone: true, loginEmail: true, kvkkAcceptedAt: true };
 
 const error = (status, code, message) => ({ status, body: { code, message } });
 const unavailable = (email = false) => error(503, 'SERVICE_UNAVAILABLE',
