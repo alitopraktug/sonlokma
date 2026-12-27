@@ -9,13 +9,17 @@ gereklidir. Varsayılan geliştirme modunu değiştirmez.
 
 ```dotenv
 REVIEW_PHONE=
+REVIEW_EMAIL=
 REVIEW_OTP=
 REVIEW_USER_ID=
 ```
 
 Yetkili operatör üç değeri yalnız backend için korumalı ortamdan sağlamalı.
-Ayrı, doğrulanmış CUSTOMER hesabının UUID'si, şirket kontrolündeki E.164
-telefonu ve rastgele altı haneli kod kullanılmalı. ADMIN veya BUSINESS
+Ayrı, aktif CUSTOMER hesabının UUID'si, şirket kontrolündeki E.164 telefonu
+veya giriş e-postası (yalnız biri) ve rastgele altı haneli kod kullanılmalı.
+E-posta, hesabın loginEmail alanıyla aynı olmalı. Telefon doğrulaması olmayan
+e-posta hesabı yalnız APP_ENV=demo olan izole demo katmanında çalışır;
+normal staging veya production kimlik politikası değişmez. ADMIN veya BUSINESS
 hesabı, kişisel veri ve gerçek ödeme bağlantısı kullanılmamalı.
 Sırları komut satırı argümanına, Git'e, CI çıktısına veya mobil pakete koymayın.
 Docker yönetim erişimini sınırlandırın. Ortam değerleri yetkili operatörlerce okunabilir.
@@ -26,11 +30,12 @@ Yalnız doğrulama
 docker compose -f docker-compose.yml -f docker-compose.staging.yml -f docker-compose.review.yml config --quiet
 ```
 
-Eksik veya boş değer yapılandırmayı durdurur. Biçim ve kimlik eşleşmesini
-#112 denetler. Sadece bu denetimin geçmesi girişin çalıştığını göstermez.
-İzole kurulumda yanlış kod, süre, tekrar, rol ve normal SMS yolunu sınayın.
+Eksik kod veya hesap ID Compose yapılandırmasını durdurur. Telefon ve e-postadan
+yalnız biri dolu olmalı; ikisi de boş veya ikisi de doluysa backend inceleme
+girişini kapalı tutar. Biçim ve kimlik eşleşmesini backend denetler. Sadece bu denetimin geçmesi girişin çalıştığını göstermez.
+İzole kurulumda yanlış kod, süre, tekrar, rol ve normal giriş yolunu sınayın.
 Kodları yalnız onaylı mağaza sorumlusuyla güvenli kanaldan paylaşın.
 
-Kapatırken katmanı ve üç değişkeni çıkarıp backend kapsayıcısını yeniden
+Kapatırken katmanı ve tüm REVIEW_* değişkenlerini çıkarıp backend kapsayıcısını yeniden
 oluşturun. Eski kodu döndürün, gerekiyorsa demo hesabının oturumlarını
 iptal edin. Önceden verilmiş tokenlar yalnız yapılandırma değişimiyle sonlanmaz.
