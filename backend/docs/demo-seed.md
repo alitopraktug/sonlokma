@@ -25,16 +25,16 @@ use the bakery for business-side demo flows (including QR). Reruns repair only t
 fixture owner assignment and the old placeholder names, and preserve packages, claims and stock.
 Dates use Istanbul's current day. Bakery packages can be collected immediately and until midnight; the other
 businesses use evening hours. A window always stays open for at least one hour after seeding. Same-day reruns preserve existing stock,
-claims and edits; a new day creates new daily packages, and historical donated rights remain.
+claims and edits; a new day creates new daily packages. A package written the same day by the first
+seed version stays as that shop's first package with its stock, price and orders, and historical donated rights remain.
 The seed refuses account reassignments or promotions. If you need to reset, recreate only
 the isolated demo database after confirming nobody needs its demo transactions.
 Real payment, QR and SMTP end-to-end tests are separate.
 
 ## Package photos
 
-`node tools/demo-images.mjs` creates one photo per package with the Gemini image API and writes it to
-`landing/demo/`. It needs `GEMINI_API_KEY` in the environment, is a paid API and skips existing files.
-Never commit or share the key. `--dry-run` prints the prompts without calling the API.
+Photos are 4:3 JPG files in `landing/demo/`, named `<business key>-<package key>.jpg` (for example
+`bakery-simit.jpg`). They are illustrations of fictitious packages, not photos of a real business.
 After the photos are published, set `DEMO_IMAGE_BASE_URL` (for example
 `https://sonlokma.truncgil.com/demo/`) before seeding. Photos are marked as representative in the app.
 Packages that already exist for the day keep their previous photo.
