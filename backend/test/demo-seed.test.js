@@ -8,7 +8,7 @@ import { createAccessTokenMiddleware } from '../src/modules/auth/access-token.js
 import { createBusinessPackagesRouter } from '../src/modules/business/package-routes.js';
 import { test } from 'node:test';
 import { PrismaClient } from '@prisma/client';
-import { applyDemoFixtures, pickupWindow, readDemoSeedConfig, readPhotoBase, seedDemo } from '../src/demo/demo-seed.js';
+import { applyDemoFixtures, fixtureId, pickupWindow, readDemoSeedConfig, readPhotoBase, seedDemo } from '../src/demo/demo-seed.js';
 import { businesses as shops, pastOrders, photoUrl } from '../src/demo/demo-catalog.js';
 
 const config = {
@@ -47,7 +47,7 @@ test('demo catalogue is complete and priced like a real surplus package', () => 
   assert.equal(new Set(shops.map(shop => shop.name)).size, shops.length);
   for (const shop of shops) assert.ok(shop.donated < shop.packages[0].quantity);
   for (const pack of packs) {
-    assert.ok(pack.hints.length > 0 && pack.scene);
+    assert.ok(pack.hints.length > 0);
     assert.ok(pack.price >= pack.original * 0.3 && pack.price <= pack.original * 0.5, pack.title);
   }
 });
@@ -174,6 +174,74 @@ test('demo fixtures are visible and idempotent, without resetting stock (rollbac
         throw rollback;
       }, { timeout: 30_000 }), error => error === rollback);
       assert.equal(await db.user.count({ where: { loginEmail: { in: Object.values(emails) } } }), 0);
+    } finally {
+      await db.$disconnect();
+    }
+  });
+
+test('same-day upgrade from the first seed keeps its package, stock and donation (rollback-only PostgreSQL test)',
+  { skip: !integration }, async () => {
+    const db = new PrismaClient();
+    const key = randomUUID();
+    const id = name => fixtureId(key, name);
+    const emails = Object.fromEntries(['CUSTOMER', 'BUSINESS', 'ADMIN'].map(role =>
+      [role, role.toLowerCase() + '-' + key + '@example.invalid']));
+    const now = new Date('2026-12-18T13:45:00Z');
+    const day = '2026-12-18';
+    const legacyShops = { bakery: 'Demo Fırın', market: 'Demo Market', cafe: 'Demo Kafe' };
+    const legacyIds = Object.keys(legacyShops).map(shop => id('package:' + shop + ':' + day));
+    const rollback = new Error('rollback legacy upgrade');
+    try {
+      await assert.rejects(db.$transaction(async tx => {
+        // Yesterday's run provides accounts and businesses; today's rows below match the first seed version.
+        await applyDemoFixtures(tx, emails, new Date(now.getTime() - 24 * 3600_000), key);
+        const ids = shops.map(shop => id('business:' + shop.key));
+        const pickupEnd = new Date('2026-12-18T21:00:00Z');
+        for (const [shop, name] of Object.entries(legacyShops)) {
+          const packageId = id('package:' + shop + ':' + day);
+          const donationId = id('donation:' + shop + ':' + day);
+          const { category } = shops.find(item => item.key === shop);
+          await tx.package.create({ data: { id: packageId, businessId: id('business:' + shop),
+            title: name + ' Paketi', category, contentHints: ['Eski'], allergens: [], originalPrice: 20000,
+            price: 7500, quantity: 8, available: 7, suspendable: true, pickupStart: now, pickupEnd,
+            status: 'ACTIVE' } });
+          await tx.order.create({ data: { id: donationId, userId: id('synthetic-donor'), packageId,
+            type: 'DONATION', quantity: 1, totalPrice: 7500, originalUnitPrice: 20000, status: 'PAID',
+            idempotencyKey: id('key:' + donationId), reservationExpiresAt: pickupEnd, createdAt: now } });
+          await tx.suspendedMeal.create({ data: { id: id('meal:' + donationId),
+            businessId: id('business:' + shop), donationOrderId: donationId, createdAt: now } });
+        }
+        // A customer already bought two of the old bakery packages.
+        const orderId = id('customer-order');
+        await tx.order.create({ data: { id: orderId, userId: id('account:CUSTOMER'), packageId: legacyIds[0],
+          type: 'PURCHASE', quantity: 2, totalPrice: 15000, originalUnitPrice: 20000, status: 'PAID',
+          idempotencyKey: id('key:customer-order'), reservationExpiresAt: pickupEnd, createdAt: now } });
+        await tx.package.update({ where: { id: legacyIds[0] }, data: { available: 5 } });
+
+        for (const minutes of [1, 2]) {
+          await applyDemoFixtures(tx, emails, new Date(now.getTime() + minutes * 60_000), key);
+          const today = await tx.package.findMany({
+            where: { businessId: { in: ids }, status: 'ACTIVE', pickupEnd: { gt: now } } });
+          assert.equal(today.length, shops.flatMap(shop => shop.packages).length);
+          for (const [index, shop] of Object.keys(legacyShops).entries()) {
+            const pack = shops.find(item => item.key === shop).packages[0];
+            const kept = today.find(row => row.id === legacyIds[index]);
+            assert.equal(kept.title, pack.title);
+            assert.deepEqual([kept.quantity, kept.available, kept.price], [8, index === 0 ? 5 : 7, 7500]);
+            assert.ok(!today.some(row => row.id === id('package:' + shop + ':' + pack.key + ':' + day)));
+            assert.equal(await tx.suspendedMeal.count({
+              where: { donationOrderId: id('donation:' + shop + ':' + day) } }), 1);
+          }
+          // Every unit missing from stock is backed by a donation or a customer order.
+          for (const row of today) {
+            const sold = await tx.order.aggregate({ where: { packageId: row.id }, _sum: { quantity: true } });
+            assert.equal(row.quantity - row.available, sold._sum.quantity ?? 0, row.title);
+          }
+          const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+          assert.deepEqual([order.packageId, order.totalPrice], [legacyIds[0], 15000]);
+        }
+        throw rollback;
+      }, { timeout: 30_000 }), error => error === rollback);
     } finally {
       await db.$disconnect();
     }

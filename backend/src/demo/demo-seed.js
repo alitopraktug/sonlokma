@@ -35,7 +35,7 @@ export function readDemoSeedConfig(env) {
   return Object.fromEntries(roles.map((role, i) => [role, emails[i].data]));
 }
 
-function fixtureId(namespace, name) {
+export function fixtureId(namespace, name) {
   const hash = createHash('sha256').update(namespace + ':' + name).digest('hex');
   return hash.slice(0, 8) + '-' + hash.slice(8, 12) + '-4' + hash.slice(13, 16) +
     '-8' + hash.slice(17, 20) + '-' + hash.slice(20, 32);
@@ -129,12 +129,25 @@ const packageData = (shop, pack, photoBase) => ({
   photoUrl: photoUrl(photoBase, shop, pack), photoIsRepresentative: true, suspendable: true
 });
 
+// The first seed version wrote one package per shop under a shorter ID, together with today's donation.
+// Keep that row as the shop's first package: only its placeholder text changes, never stock, price or orders.
+async function adoptLegacyPackage(tx, legacyId, shop, pack, photoBase) {
+  const { title, contentHints, allergens, photoUrl, photoIsRepresentative } = packageData(shop, pack, photoBase);
+  if (!await tx.package.findUnique({ where: { id: legacyId }, select: { id: true } })) return false;
+  await tx.package.updateMany({
+    where: { id: legacyId, title: { in: ['Demo Fırın Paketi', 'Demo Market Paketi', 'Demo Kafe Paketi'] } },
+    data: { title, contentHints, allergens, photoUrl, photoIsRepresentative }
+  });
+  return true;
+}
+
 async function createDailyPackages(tx, id, shop, businessId, donorId, day, now, photoBase) {
   const window = pickupWindow(shop, day, now);
   for (const [index, pack] of shop.packages.entries()) {
     const packageId = id('package:' + shop.key + ':' + pack.key + ':' + day);
     // Daily IDs and a single transaction make seed idempotent without resetting inventory.
     if (await tx.package.findUnique({ where: { id: packageId }, select: { id: true } })) continue;
+    if (index === 0 && await adoptLegacyPackage(tx, id('package:' + shop.key + ':' + day), shop, pack, photoBase)) continue;
     const donated = index === 0 ? shop.donated : 0;
     await tx.package.create({ data: { id: packageId, businessId, ...packageData(shop, pack, photoBase),
       available: pack.quantity - donated, ...window, status: 'ACTIVE' } });
