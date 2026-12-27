@@ -14,5 +14,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test deploy/preflight.test.mjs
+      - run: node --test deploy/*.test.mjs
       - run: sh deploy/backup.test.sh
