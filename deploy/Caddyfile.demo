@@ -1,0 +1,30 @@
+{$DEMO_HOST} {
+    header Strict-Transport-Security "max-age=86400"
+    @probe {
+        method GET
+        path /health
+    }
+    handle @probe {
+        header Cache-Control "no-store"
+        reverse_proxy 127.0.0.1:{$BACKEND_PORT:3000} {
+            header_up -Authorization
+            header_up -Cookie
+            @ok status 200
+            handle_response @ok {
+                respond "ok" 200
+            }
+            handle_response {
+                respond "unavailable" 503
+            }
+        }
+    }
+    handle /docs* {
+        respond 404
+    }
+    handle /health* {
+        respond 404
+    }
+    handle {
+        reverse_proxy 127.0.0.1:{$BACKEND_PORT:3000}
+    }
+}

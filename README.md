@@ -20,6 +20,10 @@ Compose starts PostgreSQL 16 and the Node.js 22 backend. The separate migration 
 
 The default Compose configuration supports the local health and documentation checks. Local OTP and authenticated catalog calls use the configured secrets in development mode. The [catalog benchmark guide](load-tests/README.md) shows how to run those endpoints with a dedicated database. Stop the Compose stack with `docker compose down` to keep the local PostgreSQL volume for the next run.
 
+## Deploy the demo server
+
+The [server setup guide](deploy/KURULUM.md) (Turkish) covers a clean Linux server, HTTPS, demo data, updates and troubleshooting for `sonlokma.truncgil.com`.
+
 ## Architecture
 
 | Directory | Responsibility | Owner |
