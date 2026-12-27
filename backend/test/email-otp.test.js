@@ -124,6 +124,7 @@ test('email OTP is normalized, isolated from profile email and can reserve an or
     assert.equal(result.user.phone, null);
     assert.equal(result.user.phoneVerified, false);
     assert.equal(result.user.loginEmail, email);
+    assert.equal(result.user.contactPhone, null);
     assert.equal(await db.user.count({ where: { loginEmail: email } }), 1);
     assert.equal((await request('/me', null, 'GET', result.accessToken)).status, 200);
     assert.equal((await request('/me', { loginEmail: 'other@example.invalid' }, 'PATCH', result.accessToken)).status, 400);
