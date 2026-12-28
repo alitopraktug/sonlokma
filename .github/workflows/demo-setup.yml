@@ -43,11 +43,11 @@ jobs:
       - name: Check data, repeated seed and restart
         run: |
           count() { docker exec sonlokma-demo-db-1 psql -U sonlokma -d sonlokma_demo -Atc 'SELECT count(*) FROM "Package"'; }
-          test "$(count)" = 3
+          test "$(count)" = 14 # bugünün 11 paketi ve 3 geçmiş sipariş
           sh deploy/demo.sh seed
           sh deploy/demo.sh stop
           sh deploy/demo.sh start
-          test "$(count)" = 3
+          test "$(count)" = 14
           sh deploy/demo.sh status
       - name: Check the site through Caddy
         run: |
