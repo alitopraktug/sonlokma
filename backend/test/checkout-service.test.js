@@ -275,3 +275,13 @@ test('timeout leaves one initializing attempt and no retry handoff', async t => 
   await assert.rejects(start(), { code: 'CHECKOUT_IN_PROGRESS' });
   assert.equal(calls(), 1);
 });
+
+test('card expiry during initialization withholds the page and keeps the callback binding', async () => {
+  const { db, order } = fixture();
+  const provider = { initialize: async () => {
+    order.reservationExpiresAt = new Date(0);
+    return { token: randomUUID(), paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/test' };
+  } };
+  await assert.rejects(startCheckout(db, input, profile, provider), { code: 'RESERVATION_EXPIRED' });
+  assert.equal((await db.paymentAttempt.findFirst()).state, 'OPEN');
+});
