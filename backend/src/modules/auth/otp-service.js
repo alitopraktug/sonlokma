@@ -6,7 +6,7 @@ import { deliverSms } from './sms-delivery.js';
 
 const minute = 60_000;
 const userFields = { id: true, name: true, email: true, phone: true, role: true,
-  phoneVerified: true, loginEmail: true, kvkkAcceptedAt: true };
+  phoneVerified: true, contactPhone: true, loginEmail: true, kvkkAcceptedAt: true };
 
 const error = (status, code, message) => ({ status, body: { code, message } });
 const unavailable = (email = false) => error(503, 'SERVICE_UNAVAILABLE',
@@ -40,7 +40,13 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
   async function getReviewUser(tx) {
     if (!await lockActiveUser(tx, review.userId, 'update')) return null;
     const user = await tx.user.findUnique({ where: { id: review.userId }, select: userFields });
-    return user?.phone === review.phone && user.role === 'CUSTOMER' && user.phoneVerified ? user : null;
+    if (!user || user.role !== 'CUSTOMER') return null;
+    if (review.email) {
+      // Email-only accounts already have access in the explicit demo environment.
+      // Outside demo, retain the existing verified-phone access policy.
+      return user.loginEmail === review.email && (user.phoneVerified || review.allowEmailOnly) ? user : null;
+    }
+    return user.phone === review.phone && user.phoneVerified ? user : null;
   }
 
   // Also serializes the first request, before there is a challenge row to lock.
@@ -59,7 +65,7 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
   async function send({ phone, email }) {
     if (Boolean(phone) === Boolean(email)) return error(400, 'VALIDATION_ERROR', 'Tek giriş kimliği gerekli.');
     const value = email ? email.trim().toLowerCase() : phone;
-    const reviewLogin = !email && review?.phone === phone;
+    const reviewLogin = email ? review?.email === value : review?.phone === phone;
     const deliver = email ? sendEmail : sendSms;
     if (!reviewLogin && typeof deliver !== 'function') return notConfigured(Boolean(email));
     // Reserve under the per-phone lock, then release it before network I/O.
@@ -129,7 +135,7 @@ export function createOtpService({ db, otpSecret, jwtSecret, sendSms, smsTimeout
   function verify({ phone, email, code, name, kvkkAccepted, role }) {
     if (Boolean(phone) === Boolean(email)) return error(400, 'VALIDATION_ERROR', 'Tek giriş kimliği gerekli.');
     const value = email ? email.trim().toLowerCase() : phone;
-    const reviewLogin = !email && review?.phone === phone;
+    const reviewLogin = email ? review?.email === value : review?.phone === phone;
     if (!reviewLogin && typeof (email ? sendEmail : sendSms) !== 'function') return notConfigured(Boolean(email));
     return withIdentity(value, Boolean(email), async (tx, phoneKey, row, now) => {
       if (!row?.digest || pending(row.digest) || reviewDigest(row.digest) !== reviewLogin) return invalid();
