@@ -29,10 +29,10 @@
 
       <p role="status" class="notice" id="status">Yönetici hesabınızla giriş yapın.</p>
       <form id="login" class="card" method="post">
-        <label>Telefon numarası
-          <input id="phone" type="tel" autocomplete="tel" placeholder="+90…" pattern="[+][1-9][0-9]{7,14}" required>
+        <label>E-posta adresi veya telefon numarası
+          <input id="identity" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
         </label>
-        <label hidden id="verify">SMS kodu
+        <label hidden id="verify">Giriş kodu
           <input id="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" disabled required>
         </label>
         <div class="actions">

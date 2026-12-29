@@ -37,3 +37,18 @@ test('non-admin, logout and delayed responses cannot unlock the queue', async ()
   api.clear();
   await assert.rejects(late, /401/);
 });
+
+test('email OTP binds an administrator session to the verified login address', async () => {
+  const calls = [];
+  let loginEmail = 'demo@example.test';
+  const api = createSession(async (_path, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ user: { role: 'ADMIN', loginEmail }, accessToken: 'test' });
+  });
+  await api.send('Demo@example.test');
+  await api.verify('Demo@example.test', '000000');
+  assert.deepEqual(calls, [{ email: loginEmail }, { email: loginEmail, code: '000000' }]);
+  loginEmail = 'other@example.test';
+  await assert.rejects(api.verify('demo@example.test', '000000'), /403/);
+  await assert.rejects(api.list(), /401/);
+});

@@ -71,7 +71,7 @@ curl http://127.0.0.1:3301/health
 
 - `check` ayarları denetler, hiçbir şey başlatmaz. `Demo preflight passed` yazmalı.
 - `start` veritabanını kurar ve backend'i açar. İlk seferde birkaç dakika sürebilir.
-- `seed` demo hesaplarını, üç örnek işletmeyi ve bugünün paketlerini ekler. `Demo seed applied.` yazmalı.
+- `seed` demo hesaplarını, beş örnek işletmeyi ve bugünün paketlerini ekler. `Demo seed applied.` yazmalı.
 - Son komut `{"status":"ok"}` dönmeli.
 
 ## 5. Alan adını ve HTTPS'i bağla
