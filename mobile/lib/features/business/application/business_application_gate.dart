@@ -11,9 +11,9 @@ import 'application_repository.dart';
 
 final applicationStatusProvider = FutureProvider.autoDispose<ApplicationStatus>(
   (ref) {
-    final owner = ref.watch(authControllerProvider).valueOrNull;
+    final owner = ref.watch(authControllerProvider).asData?.value;
     if (owner == null) throw const FormatException('No active user');
-    return ref.watch(applicationRepositoryProvider).status();
+    return ref.watch(applicationRepositoryProvider).status(ownerId: owner.id);
   },
 );
 

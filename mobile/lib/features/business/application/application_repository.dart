@@ -10,8 +10,13 @@ class ApplicationRepository {
   const ApplicationRepository(this.api);
   final ApiClient api;
 
-  Future<ApplicationStatus> status() async =>
-      profileStatus(await api.get<Map<String, dynamic>>('/users/me'));
+  Future<ApplicationStatus> status({String? ownerId}) async {
+    final profile = await api.get<Map<String, dynamic>>('/users/me');
+    if (ownerId != null && profile['id'] != ownerId) {
+      throw const FormatException('Business account changed');
+    }
+    return profileStatus(profile);
+  }
 
   Future<List<ApplicationArea>> areas() async {
     final rows = await api.get<List<dynamic>>('/neighborhoods');

@@ -25,6 +25,21 @@ void main() {
     longitude: 35,
   );
 
+  test('email profile status belongs to the current business', () async {
+    final api = _Api();
+    final repository = ApplicationRepository(api);
+    when(() => api.get<Map<String, dynamic>>('/users/me')).thenAnswer(
+      (_) async => {
+        'id': 'second',
+        'role': 'BUSINESS',
+        'loginEmail': 'shop@example.test',
+        'businessStatus': 'APPROVED',
+      },
+    );
+    await expectLater(repository.status(ownerId: 'first'), throwsFormatException);
+    expect(await repository.status(ownerId: 'second'), ApplicationStatus.approved);
+  });
+
   test('absence of a profile status is distinct from explicit null', () {
     expect(() => profileStatus(profile), throwsFormatException);
     expect(
