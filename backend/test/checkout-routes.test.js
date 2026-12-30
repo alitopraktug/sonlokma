@@ -14,15 +14,20 @@ async function checkout(t, changes, failure, options = {}) {
     type: 'PURCHASE', reservationExpiresAt: end, ...changes };
   if (options.remaining !== undefined) order.reservationExpiresAt = new Date(+now + options.remaining);
   const rows = [{ id: order.packageId, title: 'Test', pickupEnd: end }, order, { now }];
+  rows.push(...rows);
+  let attempt = options.active;
   const db = {
     $transaction: fn => fn(db),
     $queryRaw: async () => [rows.shift()],
     order: { findFirst: async ({ where }) =>
       where.id === order.id && where.userId === order.userId ? order : null },
     user: { findFirst: async () => ({ id: userId }) },
-    paymentAttempt: { findFirst: async () => options.active,
-      create: async ({ data }) => ({ id: randomUUID(), ...data }),
-      updateMany: async () => ({ count: 1 }) }
+    paymentAttempt: { findFirst: async () => attempt,
+      create: async ({ data }) => (attempt = { id: randomUUID(), ...data }),
+      updateMany: async ({ data }) => {
+        Object.assign(attempt, data);
+        return { count: 1 };
+      } }
   };
   const calls = [];
   const provider = { initialize: async input => {

@@ -62,10 +62,10 @@ export async function startCheckout(db, { orderId, userId, paymentMethod }, prof
     // Keep INITIALIZING until reconciliation. Never expose provider or database details.
     throw failure('IYZICO_UNAVAILABLE');
   }
+  // Re-lock after network I/O. Keep the callback binding even on late responses.
+  const check = await reservePaymentAttempt(db, input, { existingOnly: true });
+  if (check.existing.id !== attempt.id) throw failure('CHECKOUT_UNAVAILABLE');
   if (bank) {
-    // Re-lock after network I/O. Keep the callback binding even on late responses.
-    const check = await reservePaymentAttempt(db, input, { inspectBank: true, existingOnly: true });
-    if (check.existing.id !== attempt.id) throw failure('CHECKOUT_UNAVAILABLE');
     // Only an adapter with explicit reuse guarantees may supply this absolute millisecond deadline.
     const expiry = result.reusableUntil;
     if (expiry !== undefined) {
