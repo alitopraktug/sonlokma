@@ -1,3 +1,4 @@
+import { hasVerifiedIdentity } from '../auth/identity-policy.js';
 import express from 'express';
 import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
@@ -11,7 +12,7 @@ const application = z.strictObject({
 const invalid = { code: 'VALIDATION_ERROR', message: 'Başvuru bilgilerini kontrol edin.' };
 const denied = { code: 'FORBIDDEN', message: 'Doğrulanmış işletme hesabı gerekiyor.' };
 
-export function createApplicationRouter(db, authenticate) {
+export function createApplicationRouter(db, authenticate, env = process.env) {
   const router = express.Router();
   router.post('/apply', authenticate, express.json({ limit: '4kb' }), async (req, res) => {
     const ownerId = req.user.id;
@@ -22,9 +23,9 @@ export function createApplicationRouter(db, authenticate) {
     const status = await db.$transaction(async tx => {
       // Serialize submissions even before the first Business row exists.
       const [owner] = await tx.$queryRaw`
-        SELECT id FROM "User" WHERE id = ${ownerId}::uuid AND role = 'BUSINESS'
-          AND "deletedAt" IS NULL AND "phoneVerified" AND phone IS NOT NULL FOR UPDATE`;
-      if (!owner) return 403;
+        SELECT id, "phoneVerified", "loginEmail" FROM "User" WHERE id = ${ownerId}::uuid AND role = 'BUSINESS'
+          AND "deletedAt" IS NULL FOR UPDATE`;
+      if (!hasVerifiedIdentity(owner, env)) return 403;
       const current = await tx.business.findFirst({
         where: { ownerId, status: { in: ['PENDING', 'APPROVED'] } }, select: { id: true }
       });

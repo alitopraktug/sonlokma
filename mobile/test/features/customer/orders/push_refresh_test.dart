@@ -69,6 +69,16 @@ void main() {
       verify(() => repo.getOrder('o2')).called(1);
     });
 
+    test('orderId taşımayan teslim olayı açık siparişi yeniler', () async {
+      when(() => repo.getOrder('o1')).thenAnswer((_) async => order('o1', OrderStatus.PAID));
+      c.listen(orderProvider('o1'), (_, __) {});
+      await c.read(orderProvider('o1').future);
+      bus.emit(PushEvent.fromData(const {'type': 'ORDER_PICKED_UP', 'eventId': 'e1'}));
+      await Future<void>.delayed(Duration.zero);
+      await c.read(orderProvider('o1').future);
+      verify(() => repo.getOrder('o1')).called(2);
+    });
+
     test('sipariş listesi ödeme bildirimiyle yenilenir, hatırlatmayla yenilenmez', () async {
       when(() => repo.myOrders(cursor: any(named: 'cursor'))).thenAnswer(
           (_) async => CursorPage(items: [order('o1', OrderStatus.PAID)], nextCursor: null));

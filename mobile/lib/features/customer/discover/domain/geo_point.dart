@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-/// Domain kendi koordinat tipini kullanır; google_maps'in LatLng'ine bağımlı olmasın.
+/// Domain kendi koordinat tipini kullanır; harita paketinin LatLng'ine bağımlı olmasın.
 class GeoPoint {
   const GeoPoint(this.lat, this.lng);
   final double lat;

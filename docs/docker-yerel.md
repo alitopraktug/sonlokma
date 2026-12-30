@@ -38,3 +38,12 @@ pg_restore --exit-on-error --single-transaction --no-owner --no-privileges --dbn
 ```
 
 Şema geriye uyumluysa önceki onaylı backend image'ına dön ve health ile Scalar kontrollerini tekrarla. Geriye uyumsuz migration için yazmayı durdur, önceki sağlıklı yedeği ayrı veritabanına geri yükle, veriyi doğrula ve ekip onayıyla trafiği taşı. Yedek sonrası yazılan kayıtların nasıl ele alınacağına geçişten önce karar ver. Staging ve production volume'larında `down --volumes` kullanma.
+
+## Staging hesapları ve TLS (#22)
+
+Bu katman yalnız Compose içindeki db:5432/sonlokma içindir. DATABASE_URL bu veritabanının migration hesabına ait olmalı. Dış veritabanında bu katmanı kullanmayın. Ayrılmış PostgreSQL kümesi kullanın, rol ve parolası küme genelindedir. Uygulamayı durdurup yedeği izole kopyada doğruladıktan sonra geçiş yapın.
+
+- POSTGRES_PASSWORD ve RUNTIME_DB_PASSWORD ayrı olmalı. Runtime için openssl rand -hex 32 çıktısı kullanın. JWT_SECRET, QR_SECRET, OTP_SECRET için de komutu ayrı ayrı çalıştırın. Çıktıları loglamayın. SMS_PROVIDER sağlayıcı onayına dek boş, SMS_TIMEOUT_MS varsayılanı 5000. #85 olmadan SMS kullanıma hazır sayılmaz.
+- Önce db sağlıklı olur, migrate şemayı günceller, provision sınırlı rolü hazırlar, ardından backend açılır. Yeni tabloları deploy/runtime.sql yetki listesine açıkça ekleyin. ACL içermeyen restore sonrası provision adımını tekrar çalıştırın. Rol parolasını aynı kümeye yapılan deneme restore işleminde değiştirmeyin.
+- Host üzerinde Caddy için deploy/Caddyfile örneğini kullanın. STAGING_HOST onaylı DNS adı olmalı. BACKEND_PORT Compose ile aynı olmalı. Yalnız 80/443 dışarı açık olmalı. Önce caddy validate --config deploy/Caddyfile --adapter caddyfile çalıştırın. DNS, sertifika ve HTTP yönlendirmesini doğrulayın. /health yalnız loopback üzerinden 200, dışarıdan /docs ve /health 404 vermeli. Sağlayıcı callback adresini HTTPS üzerinden ayrıca doğrulayın.
+- Geçiş başarısızsa trafiği kapalı tutun. Eski sürüm şemayla uyumlu değilse doğrulanmış yedeği ayrı bir kümeye geri yükleyin. Önceki imaj ve ona ait sırlarla sağlık kontrolü geçmeden trafiği açmayın.

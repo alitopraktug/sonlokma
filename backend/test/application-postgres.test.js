@@ -30,11 +30,12 @@ test('parallel applications create exactly one pending business in PostgreSQL',
       phone: '+905' + randomInt(100000000, 999999999) } });
     await db.neighborhood.create({ data: { id: neighborhoodId, name: 'Test', district: 'Test',
       city: randomUUID(), lat: 37, lng: 35 } });
+    const env = { APP_ENV: 'demo' };
     const app = express();
     app.use('/business', createApplicationRouter(db, (req, res, next) => {
       req.user = { id: ownerId, role: 'BUSINESS' };
       next();
-    }));
+    }, env));
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(() => server.close());
@@ -51,6 +52,12 @@ test('parallel applications create exactly one pending business in PostgreSQL',
     } }), [{ status: 'PENDING', neighborhoodId }]);
     const first = await db.business.findFirstOrThrow({ where: { ownerId } });
     await db.business.update({ where: { id: first.id }, data: { status: 'REJECTED' } });
+    await db.user.update({ where: { id: ownerId }, data: {
+      phoneVerified: false, phone: null, loginEmail: ownerId + '@example.invalid'
+    } });
+    env.APP_ENV = 'production';
+    assert.equal(await submit(neighborhoodId), 403);
+    env.APP_ENV = 'demo';
     assert.equal(await submit(neighborhoodId), 202);
     const history = await db.business.findMany({ where: { ownerId } });
     assert.equal(history.length, 2);

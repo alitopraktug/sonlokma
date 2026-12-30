@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: SonLokma işletme okumaları — ekip onayı bekleyen öneri
+  version: 0.1.0-draft
+servers: [{ url: /api/v1 }]
+security: [{ bearer: [] }]
+paths:
+  /business/orders:
+    get:
+      x-contract-change: true
+      summary: İşletmenin teslim kuyruğu
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        Yalnız PURCHASE ve CLAIM. Teslim aralığı bugünle kesişen ödenmiş siparişler. İlk sayfa yenilenerek izlenir. Sıra id artan, cursor son id. Müşteri bilgisi ve QR sırrı içermez.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: { type: string, format: uuid, nullable: true }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, packageId, quantity, type, status, pickupEnd]
+                      properties:
+                        id: { type: string, format: uuid }
+                        packageId: { type: string, format: uuid }
+                        quantity: { type: integer, minimum: 1 }
+                        type: { type: string, enum: [PURCHASE, CLAIM] }
+                        status: { type: string, enum: [PAID] }
+                        pickupEnd: { type: string, format: date-time }
+        '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '403': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '503': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+  /business/suspended:
+    get:
+      x-contract-change: true
+      summary: İşletmenin askı havuzu
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        İşletme genelinde tüm zamanlar. total bağış birimleri, available devredenler dahil alınabilir, claimed hakka dönüşmüş birimler. Kimlik döndürülmez.
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [total, available, claimed]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  available: { type: integer, minimum: 0 }
+                  claimed: { type: integer, minimum: 0 }
+        '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '403': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '503': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+  /business/daily-summary:
+    get:
+      x-contract-change: true
+      summary: Kapanmış günün paket sayıları
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        Europe/Istanbul takvim günü [00:00, ertesi gün 00:00). Geçersiz, açık veya gelecek gün için 400 VALIDATION_ERROR.
+        sold, Order.createdAt bu güne düşen ve sorgu anında PAID veya PICKED_UP olan PURCHASE miktarları toplamıdır.
+        Ödeme tarihi esas alınmaz. Geç ödeme geçmiş raporu değiştirebilir.
+        delivered, pickedUpAt bu güne düşen PICKED_UP PURCHASE ve CLAIM miktarları toplamıdır.
+        CLAIM satışa girmez. DONATION, iptal ve süresi dolan siparişler iki toplamın da dışındadır.
+        claimed, SuspendedMeal.claimedAt o güne düşen birimlerdir. Fiziksel teslim gerektirmez.
+        carriedForward, createdAt ertesi gece yarısından önce ve claimedAt boş veya ertesi gece yarısı ya da sonrasında olan birimlerdir.
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [date, sold, delivered, claimed, carriedForward]
+                properties:
+                  date: { type: string, format: date }
+                  sold: { type: integer, minimum: 0 }
+                  delivered: { type: integer, minimum: 0 }
+                  claimed: { type: integer, minimum: 0 }
+                  carriedForward: { type: integer, minimum: 0 }
+        '400': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '401': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '403': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+        '503': { $ref: '../openapi.draft.yaml#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }

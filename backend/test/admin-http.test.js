@@ -180,4 +180,22 @@ test('admin review over HTTP and PostgreSQL', { skip: !integration }, async t =>
     }), error => error === rollback);
     assert.equal(await db.adminBusinessDecision.count({ where: { businessId: second } }), 0);
   });
+  await t.test('rejection is final and a business account cannot decide its own application', async () => {
+    const path = '/' + revoked + '/decision';
+    const { ownerId } = await db.business.findUniqueOrThrow({ where: { id: revoked } });
+    assert.equal(ownerId, customer);
+    await db.user.update({ where: { id: customer }, data: { role: 'BUSINESS' } });
+    assert.equal((await request(path, customer, { decision: 'APPROVED' })).status, 403);
+    assert.equal((await request(path, admin, { decision: 'PENDING' })).status, 400);
+    const rejection = await request(path, admin, { decision: 'REJECTED' });
+    assert.equal(rejection.status, 200);
+    assert.equal((await rejection.json()).status, 'REJECTED');
+    for (const decision of ['APPROVED', 'REJECTED']) {
+      assert.equal((await request(path, otherAdmin, { decision })).status, 409);
+    }
+    assert.equal((await db.business.findUniqueOrThrow({ where: { id: revoked } })).status, 'REJECTED');
+    assert.deepEqual(await db.adminBusinessDecision.findMany({
+      where: { businessId: revoked }, select: { actorId: true, nextStatus: true }
+    }), [{ actorId: admin, nextStatus: 'REJECTED' }]);
+  });
 });

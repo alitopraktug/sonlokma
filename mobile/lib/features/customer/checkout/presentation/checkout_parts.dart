@@ -79,7 +79,8 @@ class _Line extends StatelessWidget {
 
 /// Ödemenin nerede yapıldığını açıkça söyleyen not.
 class PaymentTrustNote extends StatelessWidget {
-  const PaymentTrustNote({super.key});
+  const PaymentTrustNote({super.key, this.bankTransfer = false});
+  final bool bankTransfer;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +91,9 @@ class PaymentTrustNote extends StatelessWidget {
       const SizedBox(width: 8),
       Expanded(
         child: Text(
-            'Ödeme iyzico\'nun güvenli sayfasında yapılır; kart bilgilerin SonLokma\'da saklanmaz.',
+            bankTransfer
+                ? 'Hesap bilgileri iyzico\'nun güvenli sayfasında gösterilir; havaleyi kendi bankandan yaparsın.'
+                : 'Ödeme iyzico\'nun güvenli sayfasında yapılır; kart bilgilerin SonLokma\'da saklanmaz.',
             style: t.textTheme.bodySmall?.copyWith(color: palette.oliveMuted)),
       ),
     ]);

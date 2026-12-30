@@ -16,7 +16,7 @@ test('application validates input and always uses the authenticated owner and pe
     $queryRaw: async sql => {
       const isOwner = sql[0].includes('"User"');
       if (!isOwner) assert.doesNotMatch(sql.join('?'), /FOR .*SHARE|FOR .*UPDATE/i);
-      return (isOwner ? owner : area) ? [{ id }] : [];
+      return (isOwner ? owner : area) ? [{ id, phoneVerified: true }] : [];
     },
     business: {
       findFirst: async ({ where }) => rows.find(row => row.ownerId === where.ownerId &&
