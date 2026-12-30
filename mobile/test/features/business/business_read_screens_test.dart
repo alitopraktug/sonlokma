@@ -24,6 +24,41 @@ void main() {
     );
   }
 
+  testWidgets('account change discards the previous order cursor', (tester) async {
+    final first = _Reads();
+    final second = _Reads();
+    final current = StateProvider<BusinessReads>((ref) => first);
+    when(() => first.orders(null)).thenAnswer(
+      (_) async => (items: <PickupOrder>[], next: 'first-page'),
+    );
+    when(() => first.orders('first-page')).thenAnswer(
+      (_) async => (items: <PickupOrder>[], next: null),
+    );
+    when(() => second.orders(null)).thenAnswer(
+      (_) async => (items: <PickupOrder>[], next: null),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        businessReadsProvider.overrideWith((ref) => ref.watch(current)),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: Scaffold(body: LiveOrdersScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sonraki sayfa'));
+    await tester.pumpAndSettle();
+    verify(() => first.orders('first-page')).called(1);
+    container.read(current.notifier).state = second;
+    await tester.pumpAndSettle();
+    verify(() => second.orders(null)).called(1);
+    verifyNever(() => second.orders('first-page'));
+  });
+
   testWidgets('orders wait, show empty state and refresh once on demand', (
     tester,
   ) async {

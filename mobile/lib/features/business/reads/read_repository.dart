@@ -39,15 +39,23 @@ class BusinessReads {
 }
 
 final businessReadsProvider = Provider.autoDispose<BusinessReads>((ref) {
-  final owner = ref.watch(authControllerProvider).valueOrNull;
+  final owner = ref.watch(authControllerProvider).asData?.value;
   if (owner == null) throw StateError('No session');
   return BusinessReads(ref.watch(apiClientProvider));
 });
 
-final businessOrdersProvider = FutureProvider.autoDispose
-    .family<PickupPage, String?>(
-      (ref, cursor) => ref.watch(businessReadsProvider).orders(cursor),
-    );
+// Changing accounts invalidates the previous business's pagination cursor.
+final orderCursorProvider = StateProvider.autoDispose<String?>((ref) {
+  ref.watch(businessReadsProvider);
+  return null;
+});
+
+final businessOrdersProvider = FutureProvider.autoDispose<PickupPage>((ref) async {
+  final reads = ref.watch(businessReadsProvider);
+  final cursor = ref.watch(orderCursorProvider);
+  final page = await reads.orders(cursor);
+  return (items: page.items, next: page.next == cursor ? null : page.next);
+});
 
 final businessPoolProvider = FutureProvider.autoDispose<PoolSnapshot>(
   (ref) => ref.watch(businessReadsProvider).pool(),

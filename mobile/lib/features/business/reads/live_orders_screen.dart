@@ -9,24 +9,17 @@ import 'read_body.dart';
 import 'read_models.dart';
 import 'read_repository.dart';
 
-class LiveOrdersScreen extends ConsumerStatefulWidget {
+class LiveOrdersScreen extends ConsumerWidget {
   const LiveOrdersScreen({super.key});
 
   @override
-  ConsumerState<LiveOrdersScreen> createState() => _LiveOrdersState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final result = ref.watch(businessOrdersProvider);
+    void refresh() {
+      ref.invalidate(orderCursorProvider);
+      ref.invalidate(businessOrdersProvider);
+    }
 
-class _LiveOrdersState extends ConsumerState<LiveOrdersScreen> {
-  String? cursor;
-
-  void refresh() {
-    setState(() => cursor = null);
-    ref.invalidate(businessOrdersProvider);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final result = ref.watch(businessOrdersProvider(cursor));
     return BusinessSection(
       title: 'Canlı siparişler',
       children: [
@@ -47,11 +40,13 @@ class _LiveOrdersState extends ConsumerState<LiveOrdersScreen> {
                   message: 'Teslim edilecek siparişler burada görünür.',
                 ),
               for (final order in page.items) _OrderCard(order),
-              if (page.next != null && page.next != cursor)
+              if (page.next != null)
                 BusinessAction(
                   label: 'Sonraki sayfa',
                   secondary: true,
-                  onPressed: () => setState(() => cursor = page.next),
+                  onPressed: () {
+                    ref.read(orderCursorProvider.notifier).state = page.next;
+                  },
                 ),
             ],
           ),
