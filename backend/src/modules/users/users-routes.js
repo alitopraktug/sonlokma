@@ -32,6 +32,13 @@ export function createUsersRouter(db, authenticate) {
       select: { id: true, phone: true, phoneVerified: true, contactPhone: true, loginEmail: true, name: true, email: true, role: true }
     });
     if (!user) return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Tekrar giriş yapın.' });
+    if (user.role === 'BUSINESS') {
+      const statuses = await db.business.groupBy({
+        by: ['status'], where: { ownerId: user.id }
+      });
+      user.businessStatus = ['APPROVED', 'PENDING', 'REJECTED']
+        .find(status => statuses.some(row => row.status === status)) ?? null;
+    }
     return res.json({ ...user, impact: await impactFor(db, user.id) });
   });
 
