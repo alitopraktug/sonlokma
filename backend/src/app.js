@@ -1,3 +1,4 @@
+import { createApplicationRouter } from './modules/business/application-routes.js';
 import { createQrRouter } from './modules/qr/qr-routes.js';
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
@@ -28,6 +29,7 @@ const authenticate = createAccessTokenMiddleware(db);
 app.use('/api/v1/business', createSummaryRouter(db, authenticate));
 app.use('/api/v1/business', createBusinessPackagesRouter(db, authenticate));
 app.use('/api/v1/admin/businesses', createAdminRouter(db));
+app.use('/api/v1/business', createApplicationRouter(db, authenticate));
 app.use('/api/v1', createQrRouter(db, authenticate));
 app.use('/api/v1', createCatalogRouter(db, authenticate));
 app.use('/api/v1/orders', createOrdersRouter(db, authenticate));

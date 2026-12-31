@@ -6,7 +6,7 @@ import { dailySummary } from './daily-summary.js';
 const query = z.strictObject({ date: z.iso.date() });
 const denied = { code: 'FORBIDDEN', message: 'Onaylı işletme hesabı gerekiyor.' };
 
-export function createSummaryRouter(db, authenticate) {
+export function createSummaryRouter(db, authenticate, env = process.env) {
   const router = express.Router();
   router.get('/daily-summary', authenticate, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -15,7 +15,7 @@ export function createSummaryRouter(db, authenticate) {
     if (!input.success) {
       return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Geçerli bir gün seçin.' });
     }
-    const summary = await dailySummary(db, req.user.id, input.data.date);
+    const summary = await dailySummary(db, req.user.id, input.data.date, env);
     if (!summary) return res.status(403).json(denied);
     res.json(summary);
   });

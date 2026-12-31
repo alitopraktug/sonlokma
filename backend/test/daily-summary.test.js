@@ -1,3 +1,7 @@
+import express from 'express';
+import { once } from 'node:events';
+import * as policy from '../src/modules/auth/identity-policy.js';
+import { createSummaryRouter } from '../src/modules/payments/summary-routes.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -20,6 +24,39 @@ test('closed-day validation distinguishes time errors from missing ownership', a
 });
 
 const enabled = process.env.NODE_ENV === 'test' && Boolean(process.env.DATABASE_URL);
+async function checkProductionSummary(tx, ownerId, other, date) {
+  const env = { NODE_ENV: 'production', APP_ENV: 'production', EMAIL_LOGIN_ENABLED: 'false' };
+  let subject = { id: ownerId, role: 'BUSINESS' };
+  const app = express();
+  app.use('/business', createSummaryRouter(tx, (req, res, next) => {
+    req.user = subject;
+    next();
+  }, env));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const get = () => fetch('http://127.0.0.1:' + server.address().port + '/business/daily-summary?date=' + date);
+    assert.equal((await get()).status, 403);
+    env.EMAIL_LOGIN_ENABLED = 'true';
+    const response = await get();
+    // Until production login lands, the demo-only policy must stay closed.
+    if (policy.emailLoginEnabled) {
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).sold, 7);
+    } else {
+      assert.equal(response.status, 403);
+    }
+    subject = { id: other, role: 'BUSINESS' };
+    const isolated = await get();
+    assert.equal(isolated.status, 200);
+    assert.equal((await isolated.json()).sold, 0);
+    subject = { id: ownerId, role: 'CUSTOMER' };
+    assert.equal((await get()).status, 403);
+  } finally {
+    server.close();
+  }
+}
+
 test('Istanbul midnight, units, claims, owner isolation and historical carry', { skip: !enabled }, async t => {
   const url = new URL(process.env.DATABASE_URL);
   assert.ok(['localhost','127.0.0.1'].includes(url.hostname) &&
@@ -85,6 +122,7 @@ test('Istanbul midnight, units, claims, owner isolation and historical carry', {
     await tx.user.update({ where: { id: ownerId }, data: {
       phone: null, phoneVerified: false, loginEmail: 'business-' + ownerId + '@example.test'
     } });
+    await checkProductionSummary(tx, ownerId, other, date);
     assert.equal((await dailySummary(tx, ownerId, date, demo))?.sold, 7);
     assert.equal(await dailySummary(tx, ownerId, date, { APP_ENV: 'production' }), null);
     await tx.user.update({ where: { id: ownerId }, data: {
