@@ -1,3 +1,8 @@
+function otpIdentity(value) {
+  const identity = value.trim();
+  return identity.includes('@') ? { email: identity.toLowerCase() } : { phone: identity };
+}
+
 export function createSession(request = fetch) {
   let token;
   let generation = 0;
@@ -28,11 +33,13 @@ export function createSession(request = fetch) {
   }
   return {
     clear,
-    send(phone) { clear(); return call('/auth/otp/send', { phone }); },
-    async verify(phone, code) {
+    send(identity) { clear(); return call('/auth/otp/send', otpIdentity(identity)); },
+    async verify(value, code) {
       clear();
-      const data = await call('/auth/otp/verify', { phone, code });
-      if (data?.user?.role !== 'ADMIN' || !data.user.phoneVerified || !data.accessToken) {
+      const identity = otpIdentity(value);
+      const data = await call('/auth/otp/verify', { ...identity, code });
+      const verified = identity.email ? data?.user?.loginEmail === identity.email : data?.user?.phoneVerified;
+      if (data?.user?.role !== 'ADMIN' || !verified || !data.accessToken) {
         throw new Error('403');
       }
       token = data.accessToken;
