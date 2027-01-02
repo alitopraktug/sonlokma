@@ -1,3 +1,4 @@
+import { assertPaymentTestDatabase } from './helpers/payment-test-db.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -12,6 +13,7 @@ const integration = process.env.NODE_ENV === 'test' && Boolean(process.env.DATAB
 
 test('payment reservations, duplicate callbacks, donations and reversals are atomic in PostgreSQL',
   { skip: !integration }, async t => {
+    assertPaymentTestDatabase();
     const db = new PrismaClient();
     const userId = randomUUID();
     const neighborhoodId = randomUUID();
@@ -151,6 +153,9 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
     assert.equal(await decline(), 'FAILED');
     await assert.rejects(reserveAgain(), { code: 'CHECKOUT_IN_PROGRESS' });
     assert.equal(await countMeals(retryOrder), 0);
+    assert.equal(await db.paymentItem.count({ where: { attemptId: retry.id } }), 0);
+    assert.equal(await db.paymentReversal.count({ where: { attemptId: retry.id } }), 0);
+    assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: retry.id } })).paymentId, null);
 
     const failed = await setup(rollback);
     await assert.rejects(processPaymentToken(db, {
@@ -159,4 +164,7 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
     assert.equal((await db.order.findUnique({ where: { id: rollback.id } })).status, 'PENDING_PAYMENT');
     assert.equal((await db.paymentAttempt.findUnique({ where: { id: failed.attempt.id } })).state, 'OPEN');
     assert.equal(await countMeals(rollback), 0);
+    assert.equal(await db.paymentItem.count({ where: { attemptId: failed.attempt.id } }), 0);
+    assert.equal(await db.paymentReversal.count({ where: { attemptId: failed.attempt.id } }), 0);
+    assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: failed.attempt.id } })).paymentId, null);
   });
