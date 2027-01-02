@@ -97,7 +97,7 @@ test('payment reservations, duplicate callbacks, donations and reversals are ato
     const late = await makeOrder();
     const rollback = await makeOrder();
     const near = await makeOrder(120_000);
-    await assert.rejects(reservePaymentAttempt(db, { orderId: near.id, userId }), { code: 'CHECKOUT_UNAVAILABLE' });
+    await assert.rejects(reservePaymentAttempt(db, { orderId: near.id, userId }), { code: 'RESERVATION_TOO_SHORT' });
     await assert.rejects(reservePaymentAttempt(db, { orderId: valid.id, userId: randomUUID() }), { code: 'NOT_FOUND' });
     const race = await Promise.allSettled([setup(valid), setup(valid)]);
     assert.deepEqual(race.map(entry => entry.status).sort(), ['fulfilled', 'rejected']);
