@@ -91,6 +91,9 @@ class CheckoutController extends AutoDisposeFamilyNotifier<CheckoutState, String
   String? _idempotencyKey;
   bool _disposed = false;
 
+  /// Süre, ödeme bağlantısı istenirken doldu. İstek bitene kadar "Tekrar dene" gösterilmez.
+  bool _expiredWhileOpening = false;
+
   @override
   CheckoutState build(String packageId) {
     ref.onDispose(() => _disposed = true);
@@ -133,15 +136,20 @@ class CheckoutController extends AutoDisposeFamilyNotifier<CheckoutState, String
   Future<String?> createPaymentUrl() async {
     final s = state;
     if (s is! CheckoutReserved || s.openingPayment) return null;
+    _expiredWhileOpening = false;
     state = CheckoutReserved(s.order, openingPayment: true);
     try {
       final url = await _repo.startCheckout(s.order.id);
       if (_disposed) return null;
+      if (_expiredWhileOpening) {
+        state = const CheckoutExpired();
+        return null;
+      }
       state = CheckoutReserved(s.order);
       return url;
     } on ApiError catch (e) {
       if (_disposed) return null;
-      state = e.code == ApiErrorCode.reservationExpired
+      state = _expiredWhileOpening || e.code == ApiErrorCode.reservationExpired
           ? const CheckoutExpired()
           : CheckoutReserved(s.order, error: e);
       return null;
@@ -192,7 +200,12 @@ class CheckoutController extends AutoDisposeFamilyNotifier<CheckoutState, String
   /// Geri sayım 0'a inince UI çağırır. Backend de stoku geri verir (Redis TTL).
   void markExpired() {
     final s = state;
-    if (s is CheckoutReserved) state = const CheckoutExpired();
+    if (s is! CheckoutReserved) return;
+    if (s.openingPayment) {
+      _expiredWhileOpening = true; // sonucu createPaymentUrl yazar; ikinci sipariş açılamasın
+      return;
+    }
+    state = const CheckoutExpired();
   }
 
   static bool _isTransient(ApiError e) =>

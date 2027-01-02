@@ -1,7 +1,7 @@
 name: sonlokma
 description: SonLokma - kampüs sürpriz paket pazar yeri
 publish_to: "none"
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.8.0
@@ -19,7 +19,9 @@ dependencies:
   json_annotation: ^4.12.0
   uuid: ^4.5.1
   intl: ^0.20.3 # flutter_localizations ile aynı sürüm olmalı
-  google_maps_flutter: ^2.10.0 # ClusterManager (yerleşik clustering) 2.9+ ile geldi
+  flutter_map: ">=8.2.2 <8.3.0" # OSM karoları, anahtar gerekmez. 8.3 Marker.useDimensionsInMeters ekledi, marker_cluster 8.2.2 onunla derlenmiyor
+  flutter_map_marker_cluster: ^8.2.2
+  latlong2: ^0.9.1
   geolocator: ^13.0.2
   webview_flutter: ^4.10.0
   qr_flutter: ^4.1.0
@@ -27,6 +29,7 @@ dependencies:
   firebase_core: ^3.8.1
   firebase_messaging: ^15.1.6
   mobile_scanner: 7.4.4
+  url_launcher: ^6.3.1 # gizlilik politikası tarayıcıda açılır
 
 dev_dependencies:
   flutter_test:
@@ -36,6 +39,7 @@ dev_dependencies:
   flutter_lints: ^5.0.0
   mocktail: ^1.0.4
   fake_async: ^1.3.1
+  url_launcher_platform_interface: ^2.3.2
   build_runner: ^2.5.0
   freezed: ^3.0.0
   json_serializable: ^6.9.5

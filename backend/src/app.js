@@ -1,3 +1,4 @@
+import { createApplicationRouter } from './modules/business/application-routes.js';
 import { createQrRouter } from './modules/qr/qr-routes.js';
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
@@ -13,6 +14,8 @@ import { createOrdersRouter } from './modules/orders/order-routes.js';
 import { createSuspendedMealsRouter } from './modules/suspended-meals/suspended-meals-routes.js';
 import { createUsersRouter } from './modules/users/users-routes.js';
 import { createPushDevicesRouter } from './modules/notifications/push-devices-routes.js';
+import { createSummaryRouter } from './modules/payments/summary-routes.js';
+import { createBusinessPackagesRouter } from './modules/business/package-routes.js';
 import { createAdminRouter } from './modules/admin/admin-review-routes.js';
 
 export const app = express();
@@ -24,7 +27,10 @@ app.use('/api/v1/auth', createRefreshRouter());
 
 export const db = new PrismaClient();
 const authenticate = createAccessTokenMiddleware(db);
+app.use('/api/v1/business', createSummaryRouter(db, authenticate));
+app.use('/api/v1/business', createBusinessPackagesRouter(db, authenticate));
 app.use('/api/v1/admin/businesses', createAdminRouter(db));
+app.use('/api/v1/business', createApplicationRouter(db, authenticate));
 app.use('/api/v1', createQrRouter(db, authenticate));
 app.use('/api/v1', createCatalogRouter(db, authenticate));
 app.use('/api/v1/payments', createPaymentCallbackRouter(db));
@@ -37,4 +43,3 @@ app.use('/api/v1', createSuspendedMealsRouter(db, authenticate,
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok' });
 });
-

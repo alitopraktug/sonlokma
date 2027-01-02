@@ -1,4 +1,4 @@
-package com.sonlokma.sonlokma
+package com.truncgil.sonlokma
 
 import io.flutter.embedding.android.FlutterActivity
 

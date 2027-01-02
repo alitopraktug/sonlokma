@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../../../core/config/env.dart';
 import '../../../../../core/network/request_metrics.dart';
@@ -13,12 +14,13 @@ import '../../domain/nearby_package.dart';
 import '../providers/discover_filter_provider.dart';
 import '../providers/location_provider.dart';
 import '../providers/nearby_provider.dart';
+import 'osm_tiles.dart';
 
 /// Performans stratejisi (sunum konusu):
 /// 1. Clustering → binlerce marker yerine ekranda onlarca küme çizilir (FPS).
 /// 2. Debounce 400 ms → kamera her karede değil, kullanıcı durunca sorgulanır (istek sayısı).
 /// 3. 150 m eşiği → küçük kaydırmalar hiç istek atmaz (QueryCenterNotifier).
-/// 4. Marker set'i yalnızca veri değişince yeniden kurulur (_markersFor cache).
+/// 4. Marker listesi yalnızca veri değişince yeniden kurulur (_markersFor cache).
 class PackageMapView extends ConsumerStatefulWidget {
   const PackageMapView({super.key});
 
@@ -27,65 +29,58 @@ class PackageMapView extends ConsumerStatefulWidget {
 }
 
 class _PackageMapViewState extends ConsumerState<PackageMapView> {
-  static const _clusterId = ClusterManagerId('packages');
   final _debouncer = Debouncer(const Duration(milliseconds: 400));
-  GoogleMapController? _controller;
+  final _controller = MapController();
+  bool _ready = false;
 
   List<NearbyPackage>? _lastItems;
-  Set<Marker> _markers = const {};
+  List<Marker> _markers = const [];
+  NearbyPackage? _selected;
 
   @override
   void dispose() {
     _debouncer.dispose();
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  Set<Marker> _markersFor(List<NearbyPackage> items) {
+  List<Marker> _markersFor(List<NearbyPackage> items) {
     if (identical(items, _lastItems)) return _markers;
     _lastItems = items;
-    return _markers = {
+    // Seçili paket yeni listede güncellendiyse (fiyat/stok) kart da güncel örneği göstersin.
+    final sel = _selected;
+    if (sel != null) _selected = items.where((p) => p.id == sel.id).firstOrNull;
+    return _markers = [
       for (final p in items)
         Marker(
-          markerId: MarkerId(p.id),
-          clusterManagerId: Env.benchNoCluster ? null : _clusterId,
-          position: LatLng(p.location.lat, p.location.lng),
-          icon: BitmapDescriptor.defaultMarkerWithHue(_hue(p.category)),
-          infoWindow: InfoWindow(
-            title: '${p.businessName} · ${Fmt.kurus(p.price)}',
-            snippet: '${p.title} · ${Fmt.timeRange(p.pickupStart, p.pickupEnd)}',
-            onTap: () => context.push(Routes.packageDetail(p.id)),
+          point: toLatLng(p.location),
+          width: 40,
+          height: 40,
+          alignment: Alignment.topCenter,
+          child: GestureDetector(
+            key: ValueKey('pin-${p.id}'),
+            onTap: () => setState(() => _selected = p),
+            child: MapPin(color: categoryColor(p.category)),
           ),
         ),
-    };
+    ];
   }
 
-  static double _hue(BusinessCategory c) => switch (c) {
-        BusinessCategory.BAKERY => BitmapDescriptor.hueOrange,
-        BusinessCategory.CAFE => BitmapDescriptor.hueViolet,
-        BusinessCategory.RESTAURANT => BitmapDescriptor.hueRed,
-        BusinessCategory.MARKET => BitmapDescriptor.hueGreen,
-      };
-
-  void _onCameraMove(CameraPosition pos) {
+  void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    if (hasGesture && _selected != null) setState(() => _selected = null);
     void update() {
       if (!mounted) return;
       ref
           .read(queryCenterProvider.notifier)
-          .moveTo(GeoPoint(pos.target.latitude, pos.target.longitude));
+          .moveTo(GeoPoint(camera.center.latitude, camera.center.longitude));
     }
 
     Env.benchNoDebounce ? update() : _debouncer.run(update);
   }
 
-  /// Kamerayı taşır; sorgu merkezi onCameraMove → debounce yoluyla kendiliğinden güncellenir.
-  Future<void> _moveCamera(GeoPoint p) async {
-    await _controller?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(p.lat, p.lng), 14));
-  }
-
-  Future<void> _zoomToCluster(Cluster c) async {
-    final current = await _controller?.getZoomLevel() ?? 14;
-    await _controller?.animateCamera(CameraUpdate.newLatLngZoom(c.position, current + 2));
+  /// Kamerayı taşır; sorgu merkezi onPositionChanged → debounce yoluyla kendiliğinden güncellenir.
+  void _moveCamera(GeoPoint p) {
+    if (_ready) _controller.move(toLatLng(p), 14);
   }
 
   @override
@@ -93,7 +88,7 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
     final location = ref.watch(userLocationProvider);
     final nearby = ref.watch(nearbyProvider);
 
-    // initialCameraPosition yalnızca ilk açılışta okunur. İzin sonradan verilirse
+    // initialCenter yalnızca ilk açılışta okunur. İzin sonradan verilirse
     // (ayarlardan dönüş) kamerayı kullanıcının konumuna taşı.
     ref.listen(userLocationProvider, (prev, next) {
       final before = prev?.valueOrNull;
@@ -113,29 +108,48 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
       error: (_, __) => const SizedBox.shrink(), // provider hata fırlatmaz, varsayılan merkeze düşer
       data: (loc) {
         final items = nearby.valueOrNull?.items ?? const <NearbyPackage>[];
+        final markers = _markersFor(items);
         return Stack(
           children: [
-            GoogleMap(
-              initialCameraPosition:
-                  CameraPosition(target: LatLng(loc.point.lat, loc.point.lng), zoom: 14),
-              myLocationEnabled: !loc.isFallback,
-              myLocationButtonEnabled: !loc.isFallback,
-              mapToolbarEnabled: false,
-              onMapCreated: (c) => _controller = c,
-              onCameraMove: _onCameraMove,
-              clusterManagers: Env.benchNoCluster
-                  ? const <ClusterManager>{}
-                  : {ClusterManager(clusterManagerId: _clusterId, onClusterTap: _zoomToCluster)},
-              markers: _markersFor(items),
+            FlutterMap(
+              mapController: _controller,
+              options: MapOptions(
+                initialCenter: toLatLng(loc.point),
+                initialZoom: 14,
+                onMapReady: () => _ready = true,
+                onPositionChanged: _onPositionChanged,
+                onTap: (_, __) => setState(() => _selected = null),
+                interactionOptions:
+                    const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+              ),
+              children: [
+                osmTileLayer(),
+                if (!loc.isFallback)
+                  MarkerLayer(markers: [
+                    Marker(point: toLatLng(loc.point), width: 18, height: 18, child: const _MyDot()),
+                  ]),
+                if (Env.benchNoCluster)
+                  MarkerLayer(markers: markers)
+                else
+                  MarkerClusterLayerWidget(
+                    options: MarkerClusterLayerOptions(
+                      markers: markers,
+                      maxClusterRadius: 60,
+                      size: const Size(40, 40),
+                      builder: (context, cluster) => _ClusterBadge(cluster.length),
+                    ),
+                  ),
+                osmAttribution,
+              ],
             ),
             Positioned(
               left: 12,
               bottom: 24,
               child: FloatingActionButton.small(
                 heroTag: 'center',
-                tooltip: 'Merkeze dön',
-                onPressed: () => _moveCamera(defaultCenter),
-                child: const Icon(Icons.school_outlined),
+                tooltip: loc.isFallback ? 'Merkeze dön' : 'Konumuma dön',
+                onPressed: () => _moveCamera(loc.isFallback ? defaultCenter : loc.point),
+                child: const Icon(Icons.my_location),
               ),
             ),
             if (Env.benchOverlay)
@@ -153,6 +167,8 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
               ),
             if (nearby.isLoading)
               const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator()),
+            if (_selected != null)
+              Positioned(left: 16, right: 16, bottom: 80, child: _PackageCard(_selected!)),
             if (nearby.hasError && !nearby.isLoading)
               Positioned(
                 bottom: 16,
@@ -176,4 +192,58 @@ class _PackageMapViewState extends ConsumerState<PackageMapView> {
       },
     );
   }
+}
+
+/// Google Maps'teki bilgi penceresinin yerine: iğneye dokununca açılan kart.
+class _PackageCard extends StatelessWidget {
+  const _PackageCard(this.p);
+  final NearbyPackage p;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        key: const Key('map_package_card'),
+        elevation: 3,
+        borderRadius: BorderRadius.circular(12),
+        child: ListTile(
+          title: Text('${p.businessName} · ${Fmt.kurus(p.price)}'),
+          subtitle: Text('${p.title} · ${Fmt.timeRange(p.pickupStart, p.pickupEnd)}'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push(Routes.packageDetail(p.id)),
+        ),
+      );
+}
+
+class _ClusterBadge extends StatelessWidget {
+  const _ClusterBadge(this.count);
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.primary,
+        shape: BoxShape.circle,
+        border: Border.all(color: scheme.onPrimary, width: 2),
+      ),
+      child: Center(
+        child: Text('$count',
+            style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+}
+
+class _MyDot extends StatelessWidget {
+  const _MyDot();
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.blue.shade600,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [BoxShadow(blurRadius: 4, color: Colors.black26)],
+        ),
+      );
 }
