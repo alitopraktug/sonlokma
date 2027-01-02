@@ -1,6 +1,5 @@
 import express from 'express';
 import { once } from 'node:events';
-import * as policy from '../src/modules/auth/identity-policy.js';
 import { createSummaryRouter } from '../src/modules/payments/summary-routes.js';
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -37,20 +36,50 @@ async function checkProductionSummary(tx, ownerId, other, date) {
   try {
     const get = () => fetch('http://127.0.0.1:' + server.address().port + '/business/daily-summary?date=' + date);
     assert.equal((await get()).status, 403);
+    const read = path => fetch('http://127.0.0.1:' + server.address().port + '/business/' + path);
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     env.EMAIL_LOGIN_ENABLED = 'true';
     const response = await get();
-    // Until production login lands, the demo-only policy must stay closed.
-    if (policy.emailLoginEnabled) {
-      assert.equal(response.status, 200);
-      assert.equal((await response.json()).sold, 7);
-    } else {
-      assert.equal(response.status, 403);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sold, 7);
+    assert.equal((await read('orders?limit=101')).status, 400);
+    assert.equal((await read('orders?cursor=invalid')).status, 400);
+    assert.equal((await read('suspended?ownerId=' + other)).status, 400);
+    const pool = await (await read('suspended')).json();
+    assert.deepEqual(pool, { total: 3, available: 1, claimed: 2 });
+    assert.deepEqual(await (await read('orders')).json(), { items: [], nextCursor: null });
+    const [clock] = await tx.$queryRaw`SELECT CURRENT_TIMESTAMP AS now`;
+    await tx.package.updateMany({ where: { business: { ownerId } }, data: {
+      pickupStart: new Date(clock.now.getTime() - 60000), pickupEnd: new Date(clock.now.getTime() + 60000)
+    } });
+    const first = await (await read('orders?limit=1')).json();
+    assert.equal(first.items.length, 1);
+    assert.equal(first.nextCursor, first.items[0].id);
+    const next = await (await read('orders?cursor=' + first.nextCursor)).json();
+    assert.equal(next.nextCursor, null);
+    assert.ok(next.items.every(item => item.id > first.nextCursor));
+    const items = [...first.items, ...next.items];
+    assert.ok(items.some(item => item.type === 'CLAIM'));
+    assert.ok(items.some(item => item.type === 'PURCHASE'));
+    for (const item of items) {
+      assert.equal(item.status, 'PAID');
+      assert.notEqual(item.type, 'DONATION');
+      assert.deepEqual(Object.keys(item).sort(), ['id', 'packageId', 'pickupEnd', 'quantity', 'status', 'type']);
     }
     subject = { id: other, role: 'BUSINESS' };
+    assert.deepEqual(await (await read('orders')).json(), { items: [], nextCursor: null });
+    assert.deepEqual(await (await read('suspended')).json(), { total: 0, available: 0, claimed: 0 });
     const isolated = await get();
     assert.equal(isolated.status, 200);
     assert.equal((await isolated.json()).sold, 0);
+    const business = await tx.business.findFirst({ where: { ownerId: other } });
+    await tx.business.create({ data: { ownerId: other, neighborhoodId: business.neighborhoodId,
+      name: 'Second', category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
+    subject = { id: randomUUID(), role: 'BUSINESS' };
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     subject = { id: ownerId, role: 'CUSTOMER' };
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     assert.equal((await get()).status, 403);
   } finally {
     server.close();

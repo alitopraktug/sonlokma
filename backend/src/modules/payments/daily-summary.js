@@ -1,10 +1,8 @@
 import { z } from 'zod';
-import * as policy from '../auth/identity-policy.js';
+import { approvedBusiness } from './business-reads.js';
 
 const input = z.object({ ownerId: z.guid(), date: z.iso.date() });
 
-// Use the broader policy when the production email feature is available.
-const emailLoginEnabled = policy.emailLoginEnabled ?? policy.demoEmailEnabled;
 export async function dailySummary(db, subject, day, env = process.env) {
   const { ownerId, date } = input.parse({ ownerId: subject, date: day });
   // One snapshot, no joins between order units and donation rows.
@@ -12,12 +10,7 @@ export async function dailySummary(db, subject, day, env = process.env) {
     WITH bounds AS (
       SELECT ${date}::date::timestamp AT TIME ZONE 'Europe/Istanbul' AS lo,
         (${date}::date + 1)::timestamp AT TIME ZONE 'Europe/Istanbul' AS hi
-    ), owned AS (
-      SELECT b.id FROM "Business" b JOIN "User" u ON u.id = b."ownerId"
-      WHERE u.id = ${ownerId}::uuid AND u.role = 'BUSINESS'
-        AND (u."phoneVerified" OR (${emailLoginEnabled(env)}::boolean AND u."loginEmail" IS NOT NULL))
-        AND u."deletedAt" IS NULL AND b.status = 'APPROVED'
-    )
+    ), owned AS (${approvedBusiness(ownerId, env)})
     SELECT hi > CURRENT_TIMESTAMP AS "notClosed",
       (SELECT COALESCE(SUM(o.quantity),0) FROM "Order" o JOIN "Package" p ON p.id=o."packageId"
        WHERE p."businessId"=b.id AND o.type='PURCHASE' AND o.status IN ('PAID','PICKED_UP')

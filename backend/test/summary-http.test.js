@@ -10,7 +10,7 @@ test('summary uses only the authenticated business and a single closed day', asy
   let role;
   let rows = [];
   const db = { $queryRaw: async (_, ...params) => {
-    assert.ok(params.includes(id));
+    assert.ok(params.some(value => value?.values?.includes(id)));
     return rows;
   } };
   const app = express();

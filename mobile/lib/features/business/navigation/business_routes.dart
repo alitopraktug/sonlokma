@@ -1,3 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../reads/read_screens.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../package_form/presentation/package_form_screen.dart';
@@ -16,15 +20,25 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
         routes: [
           GoRoute(
             path: destination.path,
-            builder: (_, __) => switch (destination) {
+            builder: (context, __) => switch (destination) {
               BusinessDestination.packages => const BusinessDashboardScreen(),
-              BusinessDestination.orders => const BusinessPendingScreen(
-                title: 'Canlı siparişler',
-              ),
+              BusinessDestination.orders =>
+                context
+                            .dependOnInheritedWidgetOfExactType<
+                              UncontrolledProviderScope
+                            >() !=
+                        null
+                    ? const LiveOrdersScreen()
+                    : const BusinessPendingScreen(title: 'Canlı siparişler'),
               BusinessDestination.qr => const BusinessQrScreen(),
-              BusinessDestination.summary => const BusinessPendingScreen(
-                title: 'Gün sonu özeti',
-              ),
+              BusinessDestination.summary =>
+                context
+                            .dependOnInheritedWidgetOfExactType<
+                              UncontrolledProviderScope
+                            >() !=
+                        null
+                    ? const DailySummaryScreen()
+                    : const BusinessPendingScreen(title: 'Gün sonu özeti'),
             },
             routes: destination == BusinessDestination.packages
                 ? [
@@ -34,7 +48,14 @@ StatefulShellRoute businessShellRoute() => StatefulShellRoute.indexedStack(
                     ),
                     GoRoute(
                       path: 'suspended',
-                      builder: (_, __) => const BusinessSuspendedScreen(),
+                      builder: (context, __) =>
+                          context
+                                  .dependOnInheritedWidgetOfExactType<
+                                    UncontrolledProviderScope
+                                  >() !=
+                              null
+                          ? const OwnerPoolScreen()
+                          : const BusinessSuspendedScreen(),
                     ),
                   ]
                 : const [],

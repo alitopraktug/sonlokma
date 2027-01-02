@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_error.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../reads/read_repository.dart';
 import '../../presentation/widgets/business_section.dart';
 import '../data/business_qr_repository.dart';
 import 'business_qr_scanner_screen.dart';
@@ -84,6 +85,8 @@ class _BusinessQrScreenState extends ConsumerState<BusinessQrScreen> {
         return;
       }
 
+      ref.invalidate(businessOrdersProvider);
+      ref.invalidate(businessPoolProvider);
       setState(() {
         _success = true;
         _controller.clear();
