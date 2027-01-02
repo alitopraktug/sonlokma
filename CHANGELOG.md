@@ -17,6 +17,7 @@ Sürümler [Semantic Versioning](https://semver.org/lang/tr/) kurallarına göre
 - Bildirim cihaz kaydı, çıkışta kaldırma (#60)
 - E-posta koduyla giriş ve ardından iletişim numarası adımı (#143, #162)
 - Havale için "ödeme bekleniyor" ekranı, demo sürümünde (#149)
+- iyzico bağlanana kadar demoda para çekmeyen deneme ödemesi (#185)
 - OpenStreetMap haritası (#97)
 - Marka renkleri, fontları, fotoğrafsız paketler için çizimler ve Android uygulama ikonu (#30, #36, #64, #65, #83)
 
