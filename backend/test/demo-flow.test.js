@@ -107,7 +107,8 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     const release = Promise.withResolvers();
     let initializations = 0;
     const provider = {
-      initialize: async () => {
+      initialize: async input => {
+        assert.equal(input.paymentMethod, paymentMethod);
         initializations++;
         started.resolve();
         await release.promise;
@@ -180,4 +181,3 @@ test('demo OTP to bank payment and pickup with one local device', { skip: !integ
     assert.equal(await db.pickupNotification.count({ where }), 0);
   }
 });
-

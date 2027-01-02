@@ -1,0 +1,17 @@
+# sonlokma.truncgil.com: tanıtım sayfası ve API aynı adreste. Kurulum: deploy/KURULUM.md
+{$SITE_ADDRESS:sonlokma.truncgil.com} {
+    header Strict-Transport-Security "max-age=86400"
+    encode gzip
+
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:{$BACKEND_PORT:3301}
+    }
+    handle /health {
+        header Cache-Control "no-store"
+        reverse_proxy 127.0.0.1:{$BACKEND_PORT:3301}
+    }
+    handle {
+        root * {$LANDING_ROOT:/opt/sonlokma/landing}
+        file_server
+    }
+}

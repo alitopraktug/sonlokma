@@ -2,6 +2,7 @@
 services:
   backend:
     environment:
-      REVIEW_PHONE: ${REVIEW_PHONE:?Set the dedicated review phone}
+      REVIEW_PHONE: ${REVIEW_PHONE:-}
+      REVIEW_EMAIL: ${REVIEW_EMAIL:-}
       REVIEW_OTP: ${REVIEW_OTP:?Set the protected review code}
       REVIEW_USER_ID: ${REVIEW_USER_ID:?Set the existing demo customer UUID}
