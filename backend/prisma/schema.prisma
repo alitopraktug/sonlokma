@@ -32,6 +32,11 @@ enum PackageStatus {
   EXPIRED
 }
 
+enum PaymentMethod {
+  CARD
+  BANK_TRANSFER
+}
+
 enum OrderType {
   PURCHASE
   DONATION
@@ -71,9 +76,11 @@ enum Allergen {
 model User {
   id             String     @id @default(uuid()) @db.Uuid
   phone          String?    @unique @db.VarChar(16)
+  contactPhone   String?    @db.VarChar(13)
   phoneVerified  Boolean    @default(false)
   name           String?
   email          String?
+  loginEmail     String?    @unique @db.VarChar(254)
   role           Role       @default(CUSTOMER)
   kvkkAcceptedAt DateTime?  @db.Timestamptz(3)
   deletedAt      DateTime?  @db.Timestamptz(3)
@@ -158,6 +165,7 @@ model Order {
   user                 User            @relation(fields: [userId], references: [id], onDelete: Restrict)
   packageId            String          @db.Uuid
   package              Package         @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  paymentMethod        PaymentMethod?
   type                 OrderType
   quantity             Int
   totalPrice           Int

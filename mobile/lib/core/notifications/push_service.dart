@@ -25,10 +25,14 @@ String? routeForPush(Map<String, dynamic> data) {
   };
 }
 
-String _foregroundText(String? type) => switch (type) {
+/// Uygulama açıkken gösterilecek metin; null ise yalnız ekranlar yenilenir.
+///
+/// Teslim bildirimi eski hesaba ait olabilir (cihazda A çıkıp B girdiyse). Metin göstermeyiz:
+/// ekranlar siparişi açık oturumla sorar, teslim onayını QR ekranı sunucu yanıtına göre verir.
+String? foregroundText(String? type) => switch (type) {
       'ORDER_PAID' => 'Ödemen onaylandı! QR kodun hazır.',
       'PICKUP_REMINDER' => 'Paketini teslim almayı unutma.',
-      'ORDER_PICKED_UP' => 'Afiyet olsun! Paketin teslim edildi.',
+      'ORDER_PICKED_UP' => null,
       'NEW_ORDER' => 'Yeni sipariş geldi.',
       _ => 'Yeni bildirim',
     };
@@ -91,10 +95,13 @@ class FirebasePushService implements PushService {
 
     // Ön plandayken sistem bildirimi gösterilmez → snackbar
     _subs.add(FirebaseMessaging.onMessage.listen((m) {
+      if (_ref.read(authControllerProvider).valueOrNull == null) return; // oturum yok
       _ref.read(pushEventBusProvider).emit(PushEvent.fromData(m.data)); // ekranlar yenilensin
+      final text = foregroundText(m.data['type'] as String?);
+      if (text == null) return;
       final route = routeForPush(m.data);
       scaffoldMessengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text(_foregroundText(m.data['type'] as String?)),
+        content: Text(text),
         action: route == null ? null : SnackBarAction(label: 'Göster', onPressed: () => _router.push(route)),
       ));
     }));

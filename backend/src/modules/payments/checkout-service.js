@@ -34,7 +34,12 @@ function hasFields(value) {
 }
 
 // Internal only. The caller must supply trusted, prevalidated profile data once #49 is agreed.
-export async function startCheckout(db, { orderId, userId, paymentMethod }, profile, provider = createIyzicoCheckout()) {
+export async function startCheckout(db, { orderId, userId, paymentMethod = 'CARD' }, profile, provider) {
+  // A bank reservation requires an explicit adapter. The default form is card-only.
+  if (provider === undefined) {
+    if (paymentMethod !== 'CARD') throw failure('CHECKOUT_UNAVAILABLE');
+    provider = createIyzicoCheckout();
+  }
   // Snapshot only the approved internal fields. No attempt exists on local failures.
   let details;
   try {
@@ -52,7 +57,7 @@ export async function startCheckout(db, { orderId, userId, paymentMethod }, prof
   let result;
   try {
     result = await provider.initialize({
-      ...details, title: attempt.title, orderId: attempt.orderId, attemptId: attempt.id,
+      ...details, paymentMethod, title: attempt.title, orderId: attempt.orderId, attemptId: attempt.id,
       amountKurus: attempt.amountKurus
     });
     await bindCheckoutToken(db, attempt.id, result.token);

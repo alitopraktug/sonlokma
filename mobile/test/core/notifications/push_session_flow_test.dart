@@ -96,7 +96,7 @@ void main() {
   });
 
   Future<void> login(String id) =>
-      c.read(authControllerProvider.notifier).verifyOtp(phone: id, code: '123456');
+      c.read(authControllerProvider.notifier).verifyOtp(identity: id, code: '123456');
 
   Future<void> settle() => pumpEventQueue(times: 50);
 

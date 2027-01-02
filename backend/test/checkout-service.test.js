@@ -54,6 +54,7 @@ test('checkout binds the server total to a retrievable token without returning i
   assert.deepEqual(await startCheckout(db, input, profile, provider), { paymentPageUrl });
   assert.equal(initialized.amountKurus, 1875);
   assert.equal(initialized.title, 'Test');
+  assert.equal(initialized.paymentMethod, 'CARD');
   assert.equal(await processPaymentToken(db, provider, token), 'FAILED');
 });
 
@@ -159,6 +160,12 @@ test('bank checkout requires demo, opt-in and the reserved method', async t => {
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'false';
   await assert.rejects(start('BANK_TRANSFER'), error);
   process.env.DEMO_BANK_TRANSFER_ENABLED = 'true';
+  await assert.rejects(startCheckout(db, { ...input, paymentMethod: 'BANK_TRANSFER' }, profile), error);
+  const initialize = provider.initialize;
+  provider.initialize = data => {
+    assert.equal(data.paymentMethod, 'BANK_TRANSFER');
+    return initialize(data);
+  };
   await start('BANK_TRANSFER');
 });
 
