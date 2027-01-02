@@ -7,6 +7,8 @@ import '../../../../core/auth/auth_controller.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../auth/presentation/contact_phone_screen.dart';
+import '../../../auth/presentation/login_input.dart';
 import '../data/profile_repository_impl.dart';
 import '../domain/profile.dart';
 
@@ -31,6 +33,12 @@ Future<void> _openPrivacyPolicy(BuildContext context) async {
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _editPhone(BuildContext context, WidgetRef ref, String current) async {
+    final saved = await Navigator.of(context, rootNavigator: true).push<bool>(
+        MaterialPageRoute(builder: (_) => ContactPhoneScreen(initial: current)));
+    if (saved == true) ref.invalidate(profileProvider);
+  }
 
   Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
@@ -86,6 +94,15 @@ class ProfileScreen extends ConsumerWidget {
             _ImpactGrid(p.impact),
             const SizedBox(height: 24),
             _ActionsCard(children: [
+              if (p.user.contactPhone case final phone? when phone.isNotEmpty)
+                ListTile(
+                  key: const Key('contact_phone'),
+                  leading: const Icon(Icons.phone_outlined),
+                  title: const Text('Telefon numaran'),
+                  subtitle: Text(LoginInput.pretty(phone)),
+                  trailing: const Icon(Icons.edit_outlined, size: 18),
+                  onTap: () => _editPhone(context, ref, phone),
+                ),
               ListTile(
                 key: const Key('privacy_policy'),
                 leading: const Icon(Icons.privacy_tip_outlined),

@@ -6,6 +6,9 @@ enum OrderStatus { PENDING_PAYMENT, PAID, PICKED_UP, EXPIRED, CANCELLED } // ign
 /// PURCHASE: satın alma · DONATION: askıya bağış · CLAIM: askıdan ücretsiz alım.
 enum OrderType { PURCHASE, DONATION, CLAIM } // ignore: constant_identifier_names
 
+/// Rezervasyon süresini de belirler: kart 10 dk, havale 60 dk (kontrat #138).
+enum PaymentMethod { CARD, BANK_TRANSFER } // ignore: constant_identifier_names
+
 extension OrderStatusTr on OrderStatus {
   String get label => switch (this) {
         OrderStatus.PENDING_PAYMENT => 'Ödeme bekleniyor',
@@ -27,6 +30,7 @@ class Order {
     required this.reservationExpiresAt,
     required this.createdAt,
     this.pickedUpAt,
+    this.paymentMethod,
     this.packageTitle,
     this.businessName,
     this.pickupStart,
@@ -42,6 +46,11 @@ class Order {
   final DateTime reservationExpiresAt; // yerel
   final DateTime createdAt;
   final DateTime? pickedUpAt;
+
+  /// Askıdan alımda ve eski kayıtlarda null.
+  final PaymentMethod? paymentMethod;
+
+  bool get isBankTransfer => paymentMethod == PaymentMethod.BANK_TRANSFER;
 
   // Liste ekranı için gömülü paket özeti (opsiyonel, bkz. order_dto.dart KONTRAT notu)
   final String? packageTitle;

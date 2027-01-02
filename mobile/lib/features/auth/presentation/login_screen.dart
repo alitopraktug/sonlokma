@@ -75,7 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       key: Key(email ? 'email_input' : 'phone_input'),
                       controller: _input,
                       keyboardType: email ? TextInputType.emailAddress : TextInputType.phone,
-                      autocorrect: !email,
+                      autocorrect: false,
                       autofillHints: [
                         email ? AutofillHints.email : AutofillHints.telephoneNumber,
                       ],

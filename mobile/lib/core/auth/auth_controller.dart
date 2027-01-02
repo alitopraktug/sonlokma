@@ -38,6 +38,13 @@ class AuthController extends AsyncNotifier<AppUser?> {
     state = AsyncData(r.user);
   }
 
+  Future<void> saveContactPhone(String phone) async {
+    final before = state.valueOrNull?.id;
+    final user = await ref.read(authRepositoryProvider).saveContactPhone(phone);
+    // İstek sürerken çıkış yapıldıysa geç gelen yanıt oturumu geri açmasın.
+    if (before != null && state.valueOrNull?.id == before) state = AsyncData(user);
+  }
+
   Future<void> logout() async {
     await ref.read(authRepositoryProvider).logout();
     state = const AsyncData(null);

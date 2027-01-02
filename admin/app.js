@@ -22,7 +22,7 @@ function logout() {
   api.clear();
   clearRows();
   el('login').reset();
-  el('phone').disabled = false;
+  el('identity').disabled = false;
   el('verify').hidden = el('restart').hidden = el('code').disabled = true;
   el('submit').textContent = 'Kod gönder';
   el('panel').hidden = true;
@@ -45,12 +45,12 @@ async function run(task) {
     if (['401', '403'].includes(code)) logout();
     say(({ 401: 'Kod veya oturum geçersiz. Yeniden giriş yapın.',
       403: 'Doğrulanmış yönetici hesabı gerekli.', 429: 'Lütfen bekleyip tekrar deneyin.',
-      400: 'Bilgileri ve SMS kodunu kontrol edin.' })[code] ||
+      400: 'Bilgileri ve giriş kodunu kontrol edin.' })[code] ||
       'İşlem doğrulanamadı. Devam etmeden önce listeyi yenileyin veya tekrar giriş yapın.');
   } finally {
     busy = false;
     controls.forEach(node => { node.disabled = false; });
-    el('phone').disabled = !el('verify').hidden;
+    el('identity').disabled = !el('verify').hidden;
     el('code').disabled = el('verify').hidden;
   }
 }
@@ -99,18 +99,18 @@ function decide(choice) {
 
 el('login').onsubmit = event => {
   event.preventDefault();
-  const phone = el('phone').value;
+  const identity = el('identity').value;
   const verifying = !el('verify').hidden;
   run(async () => {
     if (!verifying) {
-      await api.send(phone);
+      await api.send(identity);
       el('verify').hidden = el('restart').hidden = false;
       el('submit').textContent = 'Giriş yap';
-      return say('Telefonunuza gelen altı haneli kodu girin.');
+      return say('Hesabınıza gönderilen altı haneli kodu girin.');
     }
     const code = el('code').value;
     el('code').value = '';
-    await api.verify(phone, code);
+    await api.verify(identity, code);
     el('login').reset();
     el('login').hidden = true;
     el('panel').hidden = false;

@@ -110,6 +110,37 @@ test('QR endpoints through HTTP and PostgreSQL',
       assert.ok(stored.pickedUpAt);
     });
 
+    await t.test('production email-only owners can verify pickup only while login is enabled', async () => {
+      const keys = ['APP_ENV', 'NODE_ENV', 'EMAIL_LOGIN_ENABLED'];
+      const original = keys.map(key => [key, process.env[key]]);
+      const where = { id: ownerId };
+      const owner = await db.user.findUnique({ where, select: { phoneVerified: true, loginEmail: true } });
+      try {
+        process.env.APP_ENV = 'production';
+        process.env.NODE_ENV = 'production';
+        process.env.EMAIL_LOGIN_ENABLED = 'false';
+        await db.user.update({ where, data: {
+          phoneVerified: false, loginEmail: ownerId + '@example.test'
+        } });
+        const emailOrder = await makeOrder();
+        const response = await get(emailOrder.id);
+        assert.equal(response.status, 200);
+        const { token } = await response.json();
+        await error(await verify({ token }), 401, 'UNAUTHORIZED');
+
+        process.env.EMAIL_LOGIN_ENABLED = 'true';
+        const delivered = await verify({ token });
+        assert.equal(delivered.status, 200);
+        assert.equal((await delivered.json()).status, 'PICKED_UP');
+      } finally {
+        for (const [key, value] of original) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+        await db.user.update({ where, data: owner });
+      }
+    });
+
     await t.test('POST rejects reused ticket', async () => {
       await error(
         await verify({ token: ticket.token }),
