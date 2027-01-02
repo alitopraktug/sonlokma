@@ -29,10 +29,13 @@ DEMO_CUSTOMER_EMAIL=''
 DEMO_BUSINESS_EMAIL=''
 DEMO_ADMIN_EMAIL=''
 
-# iyzico sandbox anahtarları. Gerçekleri gelene kadar bu geçici değerlerle açılır, ödeme çalışmaz.
+# iyzico sandbox anahtarları. Gerçekleri gelene kadar bu geçici değerlerle açılır, iyzico ödemesi çalışmaz.
 DEMO_IYZICO_API_KEY='sandbox-gecici-api'
 DEMO_IYZICO_SECRET_KEY='sandbox-gecici-secret'
 DEMO_BANK_TRANSFER_ENABLED='false'
+
+# iyzico hazır olana kadar para çekmeyen deneme ödemesi. iyzico bağlanınca 'false' yapın.
+DEMO_PAYMENT_ENABLED='true'
 
 DEMO_HOST='sonlokma.truncgil.com'
 BACKEND_PORT='3301'

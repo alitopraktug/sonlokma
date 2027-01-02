@@ -112,7 +112,12 @@ Bu üçü tamamsa kurulum bitti. Ekibe haber verin, demo uygulaması bu adresle 
 3. Örnek paketleri keşfedin ve birini ayırın.
 4. İşletme tarafı için çıkış yapıp demo işletme e-postasıyla girin.
 
-Ödeme, QR ile teslim ve bildirimler bu adımda henüz baştan sona denenemez. Ödeme bağlantısı tamamlanınca iyzico sandbox anahtarları ayar dosyasına eklenecek.
+5. Ödeme adımında **Deneme ödemesi** sayfası açılır. Para çekilmez, kart bilgisi istenmez. **Ödenmiş say** düğmesi siparişi onaylar ve QR kodu açılır.
+6. QR kodunu ikinci bir telefonda demo işletme hesabıyla okutup teslimi deneyin.
+
+Deneme ödemesi `DEMO_PAYMENT_ENABLED` ayarıyla açılır. `init` bu ayarı yeni kurulumlarda açık yazar. Ayar dosyası daha önce oluşturulduysa içine `DEMO_PAYMENT_ENABLED='true'` satırını ekleyip `sh deploy/demo.sh start` çalıştırın. iyzico sandbox bağlanınca `'false'` yapın. Bu ayar demo dışındaki ortamlarda çalışmaz.
+
+Bildirimler bu kurulumda kapalıdır.
 
 ## Günlük işler
 
