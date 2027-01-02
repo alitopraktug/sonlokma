@@ -10,3 +10,15 @@ This is an optional, single-account sign-in path for Google Play review, not a r
 - To rotate or disable review access, change/remove the review environment variables and restart the application. Removing them disables review challenges; rotate the OTP before re-enabling. Revoke existing demo refresh sessions and invalidate/deactivate the demo account if the access itself must be revoked. Do not promote this account or use it for real orders, donations or personal data. Keep valid authorized reviewer access available when required by Play review.
 
 Deployment owner must supply the three variables to the backend container. An absent real SMS provider still causes ordinary phone OTP requests to return 503. No application is deployed or account provisioned by this change.
+
+## Provision the dedicated email reviewer (isolated demo only)
+
+After migrations, the deployment owner can run the one-off command inside the demo backend container using the same Compose files and project name used for deployment. Replace the normal demo customer's address with the actual configured value. Do not reuse it as the review address.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.staging.yml -f docker-compose.demo.yml exec -e REVIEW_PROVISION_CONFIRM=sonlokma_demo -e REVIEW_EMAIL=play-review@truncgil.com -e DEMO_CUSTOMER_EMAIL=demo.musteri@truncgil.com backend node src/demo/review-account-cli.js
+```
+
+The command requires APP_ENV=demo, a database named sonlokma_demo, explicit confirmation and two distinct valid addresses. It creates only a synthetic CUSTOMER with an immutable loginEmail and deterministic UUID; repeated runs do not change the account. An existing account bound to a different identity or role is rejected, not reassigned. A conflict on the login email with a different UUID also fails. Only the UUID is printed on success. No OTP is created or revealed. The runtime image includes Node but not npm; run the Node command directly.
+
+Use the returned REVIEW_USER_ID, the approved REVIEW_EMAIL and a privately generated six-digit REVIEW_OTP in the protected backend environment; leave REVIEW_PHONE empty. Keep NODE_ENV=production and APP_ENV=demo on this isolated review deployment. Add the existing docker-compose.review.yml overlay when recreating the backend container with these three values, then verify the device login before saving Play Console access instructions. This command intentionally does not support email-only review accounts on a live customer database.
