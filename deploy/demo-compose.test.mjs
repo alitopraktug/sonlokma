@@ -25,6 +25,7 @@ test('demo compose isolates storage, runtime, port and payment configuration', (
   assert.match(s.provision.command.join(' '), /-d sonlokma_demo/);
   assert.match(s.backend.environment.DATABASE_URL, /sonlokma_runtime:.*\/sonlokma_demo$/);
   assert.equal(s.backend.environment.DEMO_PROJECT, 'sonlokma-demo');
+  assert.equal(s.backend.environment.DEMO_PAYMENT_ENABLED, 'false');
   assert.equal(s.backend.ports[0].published, '3301');
   assert.equal(s.backend.ports[0].host_ip, '127.0.0.1');
   for (const key of ['IYZICO_API_KEY','IYZICO_SECRET_KEY','IYZICO_CALLBACK_URL']) {
