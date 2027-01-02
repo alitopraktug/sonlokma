@@ -1,3 +1,4 @@
+import { emailLoginEnabled } from '../auth/identity-policy.js';
 import { enqueuePickup as persistPickup } from '../notifications/pickup-notification-store.js';
 import {
   hashToken,
@@ -35,7 +36,7 @@ export async function verifyQrTicket(
       WHERE id = ${userId}::uuid
         AND role = 'BUSINESS'
         AND (("phoneVerified" AND "phone" IS NOT NULL)
-          OR (${process.env.APP_ENV === 'demo'} AND
+          OR (${emailLoginEnabled()} AND
             NULLIF(btrim(to_jsonb(account)->>'loginEmail'), '') IS NOT NULL))
         AND "deletedAt" IS NULL
       FOR SHARE

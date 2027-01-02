@@ -1,7 +1,7 @@
 # SonLokma admin
 
 Serve this directory on the same HTTPS origin as /api/v1, with JavaScript MIME types for .js and .mjs.
-The API requires a pre-existing ADMIN account and a configured SMS provider.
+The API requires a pre-existing ADMIN account and an OTP channel enabled by the backend. Use the verified login email in an email-enabled environment or the verified SMS number. A contact phone does not identify an account.
 No registration, role selection or privilege assignment is performed here.
 
 The access token stays in memory for up to ten minutes. Sign-out clears this tab only.
