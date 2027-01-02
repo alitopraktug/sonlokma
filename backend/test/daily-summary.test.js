@@ -36,20 +36,21 @@ async function checkProductionSummary(tx, ownerId, other, date) {
   try {
     const get = () => fetch('http://127.0.0.1:' + server.address().port + '/business/daily-summary?date=' + date);
     assert.equal((await get()).status, 403);
+    const read = path => fetch('http://127.0.0.1:' + server.address().port + '/business/' + path);
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     env.EMAIL_LOGIN_ENABLED = 'true';
     const response = await get();
     assert.equal(response.status, 200);
     assert.equal((await response.json()).sold, 7);
-    const read = path => fetch('http://127.0.0.1:' + server.address().port + '/business/' + path);
     assert.equal((await read('orders?limit=101')).status, 400);
     assert.equal((await read('orders?cursor=invalid')).status, 400);
     assert.equal((await read('suspended?ownerId=' + other)).status, 400);
     const pool = await (await read('suspended')).json();
-    assert.equal(pool.total, pool.available + pool.claimed);
-    assert.ok(pool.total > 0);
+    assert.deepEqual(pool, { total: 3, available: 1, claimed: 2 });
     assert.deepEqual(await (await read('orders')).json(), { items: [], nextCursor: null });
+    const [clock] = await tx.$queryRaw`SELECT CURRENT_TIMESTAMP AS now`;
     await tx.package.updateMany({ where: { business: { ownerId } }, data: {
-      pickupStart: new Date(Date.now() - 60000), pickupEnd: new Date(Date.now() + 60000)
+      pickupStart: new Date(clock.now.getTime() - 60000), pickupEnd: new Date(clock.now.getTime() + 60000)
     } });
     const first = await (await read('orders?limit=1')).json();
     assert.equal(first.items.length, 1);
@@ -71,7 +72,14 @@ async function checkProductionSummary(tx, ownerId, other, date) {
     const isolated = await get();
     assert.equal(isolated.status, 200);
     assert.equal((await isolated.json()).sold, 0);
+    const business = await tx.business.findFirst({ where: { ownerId: other } });
+    await tx.business.create({ data: { ownerId: other, neighborhoodId: business.neighborhoodId,
+      name: 'Second', category: 'CAFE', address: 'Test', lat: 37, lng: 35, status: 'APPROVED' } });
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
+    subject = { id: randomUUID(), role: 'BUSINESS' };
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     subject = { id: ownerId, role: 'CUSTOMER' };
+    for (const path of ['orders', 'suspended']) assert.equal((await read(path)).status, 403);
     assert.equal((await get()).status, 403);
   } finally {
     server.close();
