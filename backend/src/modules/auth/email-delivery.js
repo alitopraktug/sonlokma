@@ -1,11 +1,11 @@
 import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import { smsTimeoutMs, SmsDeliveryError } from './sms-delivery.js';
-import { demoEmailEnabled } from './identity-policy.js';
+import { emailLoginEnabled } from './identity-policy.js';
 
 export function createEmailConfig(env = process.env, createTransport = nodemailer.createTransport) {
-  // Never enable the demo channel inadvertently in a live deployment.
-  if (!demoEmailEnabled(env)) return null;
+  // Enabling the production channel never enables local console delivery.
+  if (!emailLoginEnabled(env)) return null;
   const timeoutMs = smsTimeoutMs(env.EMAIL_OTP_TIMEOUT_MS);
   if (timeoutMs === null) return null;
   if (env.EMAIL_OTP_PROVIDER === 'console' && env.NODE_ENV === 'development') {

@@ -2,7 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import { createAccessTokenMiddleware } from '../auth/access-token.js';
 import { authErrorHandler } from '../auth/auth-http.js';
-import { demoEmailEnabled } from '../auth/identity-policy.js';
+import { emailLoginEnabled } from '../auth/identity-policy.js';
 
 const businessFields = { id: true, name: true, category: true, address: true, status: true };
 const id = z.guid().transform(value => value.toLowerCase());
@@ -26,7 +26,7 @@ function withAdmin(db, env, operation) {
       const [actor] = await tx.$queryRaw`
         SELECT id FROM "User"
         WHERE id = ${request.user.id}::uuid AND role = 'ADMIN'
-          AND ("phoneVerified" OR (${demoEmailEnabled(env)}::boolean AND "loginEmail" IS NOT NULL)) AND "deletedAt" IS NULL
+          AND ("phoneVerified" OR (${emailLoginEnabled(env)}::boolean AND "loginEmail" IS NOT NULL)) AND "deletedAt" IS NULL
         FOR SHARE
       `;
       return actor ? operation(tx, request, actor.id) : forbidden;
