@@ -3,7 +3,9 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 import { app, db } from './app.js';
-import { startClaimNotificationWorker } from './modules/notifications/claim-notification-worker.js';
+import { notificationConfig, startNotificationWorkers } from './modules/notifications/notification-workers.js';
+
+import { startReservationExpiryWorker } from './modules/orders/reservation-expiry.js';
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -14,6 +16,8 @@ if (process.env.NODE_ENV === 'production') {
   validateProduction(process.env);
 }
 
+const config = notificationConfig(process.env);
+
 try {
   await db.$connect();
 } catch {
@@ -21,12 +25,13 @@ try {
   process.exit(1);
 }
 
-const projectId = process.env.FCM_PROJECT_ID?.trim();
+const stopExpiry = process.env.APP_ENV === 'demo' ? startReservationExpiryWorker(db) : undefined;
+const { projectId } = config;
 let stopNotifications;
 if (projectId) {
   const firebase = initializeApp({ projectId, credential: applicationDefault() });
   const messaging = getMessaging(firebase);
-  stopNotifications = startClaimNotificationWorker(db, message => messaging.send(message));
+  stopNotifications = startNotificationWorkers(db, message => messaging.send(message), config);
 }
 
 const server = app.listen(port, () => {
@@ -43,7 +48,8 @@ async function shutdown() {
       new Promise((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
       }),
-      stopNotifications?.()
+      stopNotifications?.(),
+      stopExpiry?.()
     ]);
     await db.$disconnect();
     clearTimeout(timeout);

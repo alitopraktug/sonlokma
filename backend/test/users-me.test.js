@@ -50,7 +50,7 @@ test('impact: paketler teslim alınmış alımlardan, tasarruf yalnız sipariş 
 });
 
 test('GET /users/me: token yoksa 401, varsa kullanıcı ve impact', async t => {
-  const db = fakeDb({ user: { id: 'u1', phone: '+905321112233', phoneVerified: true, name: 'Ayşe', email: null, role: 'CUSTOMER' } });
+  const db = fakeDb({ user: { id: 'u1', phone: '+905321112233', phoneVerified: true, contactPhone: null, name: 'Ayşe', email: null, role: 'CUSTOMER' } });
   const s = await serve(db);
   t.after(s.close);
   assert.equal((await fetch(s.base)).status, 401);
@@ -59,6 +59,7 @@ test('GET /users/me: token yoksa 401, varsa kullanıcı ve impact', async t => {
   const body = await res.json();
   assert.equal(body.name, 'Ayşe');
   assert.equal(body.phoneVerified, true);
+  assert.equal(body.contactPhone, null);
   assert.deepEqual(body.impact, { packagesSaved: 0, moneySaved: 0 });
 });
 
@@ -75,6 +76,7 @@ test('DELETE /users/me: kullanıcı kilitlenir, anonimleştirilir, oturum ve cih
   assert.equal(update.where.id, 'u1');
   assert.ok(update.data.deletedAt instanceof Date);
   assert.equal(update.data.phone, null);
+  assert.equal(update.data.contactPhone, null);
   assert.equal(update.data.name, null);
   assert.equal(update.data.email, null);
 });
@@ -119,4 +121,22 @@ test('PATCH /users/me: ad ve e-postayı günceller, geçersiz ve fazladan alanı
   assert.equal((await ok.json()).name, 'Ayşe');
   assert.equal((await patch({ email: 'gecersiz' })).status, 400);
   assert.equal((await patch({ role: 'ADMIN' })).status, 400);
+});
+
+
+test('PATCH /users/me accepts only canonical unverified contact phone', async t => {
+  const db = fakeDb({ user: { id: 'u1' } });
+  const s = await serve(db);
+  t.after(s.close);
+  const patch = body => fetch(s.base, { method: 'PATCH', body: JSON.stringify(body),
+    headers: { Authorization: 'Bearer ok', 'Content-Type': 'application/json' } });
+  const response = await patch({ contactPhone: '+905321234567' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).contactPhone, '+905321234567');
+  assert.deepEqual(db.calls.find(c => c[0] === 'user.update')[1].data, { contactPhone: '+905321234567' });
+  for (const contactPhone of [null, '', '05321234567', '+904321234567', '+9053212345678', 5321234567]) {
+    assert.equal((await patch({ contactPhone })).status, 400);
+  }
+  assert.equal((await patch({ contactPhone: '+905321234567', phoneVerified: true })).status, 400);
+  assert.equal(db.calls.filter(c => c[0] === 'user.update').length, 1);
 });

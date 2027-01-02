@@ -5,7 +5,7 @@ import 'package:sonlokma/core/network/api_error.dart';
 import 'package:sonlokma/core/network/cursor_page.dart';
 import 'package:sonlokma/core/utils/formatters.dart';
 import 'package:sonlokma/core/utils/poll.dart';
-import 'package:sonlokma/features/auth/presentation/phone_input.dart';
+import 'package:sonlokma/features/auth/presentation/login_input.dart';
 
 DioException _response(int status, Object? body) {
   final req = RequestOptions(path: '/x');
@@ -85,23 +85,39 @@ void main() {
     });
   });
 
-  group('PhoneInput', () {
+  group('LoginInput', () {
     test('farklı yazımlar E.164 olur', () {
       for (final v in ['5321234567', '0532 123 45 67', '532-123-4567', '+90 532 123 45 67']) {
-        expect(PhoneInput.toE164(v), '+905321234567', reason: v);
+        expect(LoginInput.toE164(v), '+905321234567', reason: v);
       }
     });
 
     test('geçersiz numaralar reddedilir', () {
       for (final v in ['', '212 123 45 67', '53212345', 'abc']) {
-        expect(PhoneInput.toE164(v), isNull, reason: v);
+        expect(LoginInput.toE164(v), isNull, reason: v);
       }
     });
 
+    test('e-posta boşluksuz ve küçük harf olur, geçersizse reddedilir', () {
+      expect(LoginInput.toEmail('  Ayse@Ornek.COM '), 'ayse@ornek.com');
+      for (final v in ['', 'ayse', 'ayse@', 'ayse@ornek', 'ay se@ornek.com', 'a@b@ornek.com']) {
+        expect(LoginInput.toEmail(v), isNull, reason: v);
+      }
+    });
+
+    test('e-posta en fazla 254 karakter', () {
+      const domain = '@ornek.com';
+      final longest = '${'a' * (254 - domain.length)}$domain';
+      expect(LoginInput.toEmail(longest), longest);
+      expect(LoginInput.validateEmail(longest), isNull);
+      expect(LoginInput.toEmail('a$longest'), isNull);
+      expect(LoginInput.validateEmail('a$longest'), isNotNull);
+    });
+
     test('maske ve kod', () {
-      expect(PhoneInput.mask('+905321234567'), '+90 ••• ••• 45 67');
-      expect(PhoneInput.isOtp('123456'), isTrue);
-      expect(PhoneInput.isOtp('12345'), isFalse);
+      expect(LoginInput.mask('+905321234567'), '+90 ••• ••• 45 67');
+      expect(LoginInput.isOtp('123456'), isTrue);
+      expect(LoginInput.isOtp('12345'), isFalse);
     });
 
   });

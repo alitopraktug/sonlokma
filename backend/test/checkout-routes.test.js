@@ -81,6 +81,7 @@ test('checkout ignores client amount and method', async t => {
   const { calls, status } = await checkout(t, {});
   assert.equal(status, 200);
   assert.equal(calls[0].amountKurus, 1250);
+  assert.equal(calls[0].paymentMethod, 'CARD');
 });
 
 for (const [code, status, changes, options] of [

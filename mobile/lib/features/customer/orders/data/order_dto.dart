@@ -33,6 +33,7 @@ abstract class OrderDto with _$OrderDto {
     required String reservationExpiresAt,
     required String createdAt,
     String? pickedUpAt,
+    String? paymentMethod,
     OrderPackageDto? package,
   }) = _OrderDto;
 
@@ -64,6 +65,7 @@ extension OrderDtoX on OrderDto {
         reservationExpiresAt: _local(reservationExpiresAt),
         createdAt: _local(createdAt),
         pickedUpAt: _localOrNull(pickedUpAt),
+        paymentMethod: PaymentMethod.values.asNameMap()[paymentMethod],
         packageTitle: package?.title,
         businessName: package?.businessName,
         pickupStart: _localOrNull(package?.pickupStart),

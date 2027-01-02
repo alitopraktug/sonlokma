@@ -27,10 +27,16 @@ typedef BusinessPackageListItem = ({
 });
 
 class BusinessPackageList extends StatelessWidget {
-  const BusinessPackageList({super.key, this.packages, this.onRetry});
+  const BusinessPackageList({
+    super.key,
+    this.packages,
+    this.onRetry,
+    this.onOpen,
+  });
 
   final AsyncValue<List<BusinessPackageListItem>>? packages;
   final VoidCallback? onRetry;
+  final ValueChanged<int>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -64,9 +70,10 @@ class BusinessPackageList extends StatelessWidget {
             )
           : Column(
               children: [
-                for (final item in items)
+                for (final (index, item) in items.indexed)
                   Card(
                     child: ListTile(
+                      onTap: onOpen == null ? null : () => onOpen!(index),
                       leading: SizedBox(
                         width: AppSizes.space4,
                         height: AppSizes.space4,

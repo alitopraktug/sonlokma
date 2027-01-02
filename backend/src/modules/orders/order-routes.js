@@ -2,10 +2,11 @@ import express from 'express';
 import { z } from 'zod';
 import { authErrorHandler } from '../auth/auth-http.js';
 import { cursorPage, pageCursor, pageLimit } from '../page-cursor.js';
-import { orderFields, orderView, reserveOrder } from './order-service.js';
+import { bankTransferEnabled, orderFields, orderView, reserveOrder } from './order-service.js';
 
 const id = z.guid().transform(value => value.toLowerCase());
-const reservation = z.object({ packageId: id, quantity: z.number().int().min(1).max(2_147_483_647) });
+const reservation = z.object({ packageId: id, quantity: z.number().int().min(1).max(2_147_483_647),
+  paymentMethod: z.enum(['CARD', 'BANK_TRANSFER']).default('CARD') });
 const listQuery = z.object({
   type: z.enum(['PURCHASE', 'DONATION', 'CLAIM']).optional(),
   cursor: pageCursor,
@@ -14,14 +15,14 @@ const listQuery = z.object({
 const invalid = { code: 'VALIDATION_ERROR', message: 'Sipariş bilgilerini kontrol edin.' };
 const notFound = { code: 'NOT_FOUND', message: 'Sipariş bulunamadı.' };
 
-export function createOrdersRouter(db, authenticate, clock = Date.now) {
+export function createOrdersRouter(db, authenticate, clock = Date.now, { allowBankTransfer = bankTransferEnabled() } = {}) {
   const router = express.Router();
 
   router.post('/', authenticate, express.json({ limit: '4kb' }), async (req, res) => {
     const input = reservation.safeParse(req.body);
     const key = id.safeParse(req.get('Idempotency-Key'));
     if (!input.success || !key.success) return res.status(400).json(invalid);
-    const result = await reserveOrder(db, { ...input.data, userId: req.user.id, idempotencyKey: key.data }, clock);
+    const result = await reserveOrder(db, { ...input.data, userId: req.user.id, idempotencyKey: key.data }, clock, { allowBankTransfer });
     return res.status(result.status).json(result.body);
   });
 

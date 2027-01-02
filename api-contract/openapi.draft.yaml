@@ -21,16 +21,20 @@ paths:
     post:
       tags: [auth]
       security: []
-      summary: SMS ile 6 haneli kod gönderir (3 dk geçerli, aynı numaraya 60 sn'de bir)
+      summary: Telefon veya e-posta ile 6 haneli kod gönderir (3 dk geçerli, aynı kimliğe 60 sn'de bir)
+      description: E-posta kanalı demo ortamında ayrıca etkinleştirilir; telefon akışı korunur. Tam olarak bir kimlik alanı gönderilir.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [phone]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
       responses:
         '204': { description: Kod gönderildi }
         '400': { $ref: '#/components/responses/Error' }
@@ -48,9 +52,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [phone, code]
+              required: [code]
+              oneOf:
+                - required: [phone]
+                - required: [email]
               properties:
                 phone: { $ref: '#/components/schemas/Phone' }
+                email: { $ref: '#/components/schemas/LoginEmail' }
                 code: { type: string, pattern: '^[0-9]{6}$', example: '482913' }
                 name: { type: string, example: Ayşe }
                 role: { $ref: '#/components/schemas/Role' }
@@ -110,11 +118,20 @@ paths:
                   - type: object
                     required: [impact]
                     properties:
+                      businessStatus:
+                        type: string
+                        nullable: true
+                        enum: [PENDING, APPROVED, REJECTED, null]
+                        x-contract-change: true
+                        description: >-
+                          Öneri. BUSINESS hesabı için aktif başvuru veya işletme durumu.
+                          Aktif kayıt yoksa geçmiş ret varsa REJECTED, hiç kayıt yoksa null.
+                          Diğer roller için alan gönderilmez.
                       impact: { $ref: '#/components/schemas/Impact' }
         '401': { $ref: '#/components/responses/Error' }
     patch:
       tags: [users]
-      summary: Ad ve e-posta güncelleme
+      summary: Ad, e-posta ve iletişim numarası güncelleme
       requestBody:
         required: true
         content:
@@ -124,6 +141,7 @@ paths:
               properties:
                 name: { type: string }
                 email: { type: string, format: email, nullable: true }
+                contactPhone: { $ref: '#/components/schemas/ContactPhone' }
       responses:
         '200':
           description: Güncel profil
@@ -237,7 +255,16 @@ paths:
   /orders:
     post:
       tags: [orders]
-      summary: Paketi 10 dk ayırır (PENDING_PAYMENT)
+      summary: Paketi ayırır (PENDING_PAYMENT)
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre de teslimat bitişini geçmez; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key aynı ödeme seçimi ve aynı sipariş bilgileriyle tekrar kullanılır.
+        Farklı yöntem veya sipariş bilgileriyle tekrar kullanım 409 VALIDATION_ERROR döner.
+        Yeni BANK_TRANSFER rezervasyonu yalnız APP_ENV=demo ve etkin demo havale bayrağıyla kabul edilir;
+        aksi durumda 409 VALIDATION_ERROR döner. Teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -250,13 +277,19 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, example: 1 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: Sipariş oluştu
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '409': { $ref: '#/components/responses/Error' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /orders/me:
     get:
@@ -351,6 +384,14 @@ paths:
     post:
       tags: [donations]
       summary: Tek ödemede 1–10 askı bağışı. type=DONATION sipariş; ödeme onayında N SuspendedMeal kaydı oluşur.
+      description: |
+        CARD (varsayılan) 10 dakika; demo ortamında etkin BANK_TRANSFER 60 dakika.
+        Her iki süre teslimat bitişiyle sınırlıdır; kalan süre 120 saniyeden az olsa da
+        teslimat bitişi gelecekteyse rezervasyon kalan süreyle sınırlanır.
+        Idempotency-Key farklı yöntem veya sipariş bilgileriyle tekrar kullanılırsa
+        409 VALIDATION_ERROR döner. Yeni BANK_TRANSFER rezervasyonu demo havale bayrağı kapalıysa
+        veya ortam demo değilse 409 VALIDATION_ERROR; teslimat bitmişse 409 RESERVATION_EXPIRED döner.
+        Süresi dolan rezervasyon stoğu geri kazandırır; gecikmiş ödeme siparişi PAID yapmaz.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -363,6 +404,7 @@ paths:
               properties:
                 packageId: { type: string, format: uuid }
                 quantity: { type: integer, minimum: 1, maximum: 10, example: 3 }
+                paymentMethod: { $ref: '#/components/schemas/ReservationPaymentMethod' }
       responses:
         '201':
           description: DONATION siparişi (PENDING_PAYMENT); ödeme /orders/{id}/checkout ile
@@ -370,7 +412,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
         '400': { $ref: '#/components/responses/Error' }
-        '409': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Yetersiz stok (OUT_OF_STOCK), teslimat bitmiş (RESERVATION_EXPIRED) veya rezervasyon çakışması / izin verilmeyen yöntem (VALIDATION_ERROR).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /donations/me:
     get:
@@ -417,7 +463,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Order' }
-        '403': { description: Telefon doğrulanmamış, $ref: '#/components/responses/Error' }
+        '403': { description: Giriş kimliği doğrulanmamış, $ref: '#/components/responses/Error' }
         '409': { description: CLAIM_LIMIT_REACHED veya NO_SUSPENDED_AVAILABLE, $ref: '#/components/responses/Error' }
 
   # ── QR teslim (Yusuf) ──────────────────────────────────────────────────────
@@ -489,6 +535,102 @@ paths:
         '503': { $ref: '#/components/responses/QrServiceUnavailable' }
 
   # ── İşletme paketleri (Siret endpoint + Yusuf ekran) ───────────────────────
+  /business/orders:
+    get:
+      x-contract-change: true
+      summary: İşletmenin teslim kuyruğu
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        Yalnız PURCHASE ve CLAIM. Teslim aralığı bugünle kesişen ödenmiş siparişler. İlk sayfa yenilenerek izlenir. Sıra id artan, cursor son id. Müşteri bilgisi ve QR sırrı içermez.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  nextCursor: { type: string, format: uuid, nullable: true }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, packageId, quantity, type, status, pickupEnd]
+                      properties:
+                        id: { type: string, format: uuid }
+                        packageId: { type: string, format: uuid }
+                        quantity: { type: integer, minimum: 1 }
+                        type: { type: string, enum: [PURCHASE, CLAIM] }
+                        status: { type: string, enum: [PAID] }
+                        pickupEnd: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /business/suspended:
+    get:
+      x-contract-change: true
+      summary: İşletmenin askı havuzu
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        İşletme genelinde tüm zamanlar. total bağış birimleri, available devredenler dahil alınabilir, claimed hakka dönüşmüş birimler. Kimlik döndürülmez.
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [total, available, claimed]
+                properties:
+                  total: { type: integer, minimum: 0 }
+                  available: { type: integer, minimum: 0 }
+                  claimed: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /business/daily-summary:
+    get:
+      x-contract-change: true
+      summary: Kapanmış günün paket sayıları
+      description: >-
+        Doğrulanmış aktif BUSINESS. Tek APPROVED işletme sunucuda oturum sahibinden bulunur. Her sorgu bu işletmeyle sınırlıdır. Başka işletme seçilemez. Tek eşleşme yoksa 403.
+        Europe/Istanbul takvim günü [00:00, ertesi gün 00:00). Geçersiz, açık veya gelecek gün için 400 VALIDATION_ERROR.
+        sold, Order.createdAt bu güne düşen ve sorgu anında PAID veya PICKED_UP olan PURCHASE miktarları toplamıdır.
+        Ödeme tarihi esas alınmaz. Geç ödeme geçmiş raporu değiştirebilir.
+        delivered, pickedUpAt bu güne düşen PICKED_UP PURCHASE ve CLAIM miktarları toplamıdır.
+        CLAIM satışa girmez. DONATION, iptal ve süresi dolan siparişler iki toplamın da dışındadır.
+        claimed, SuspendedMeal.claimedAt o güne düşen birimlerdir. Fiziksel teslim gerektirmez.
+        carriedForward, createdAt ertesi gece yarısından önce ve claimedAt boş veya ertesi gece yarısı ya da sonrasında olan birimlerdir.
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Yetkili yanıt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [date, sold, delivered, claimed, carriedForward]
+                properties:
+                  date: { type: string, format: date }
+                  sold: { type: integer, minimum: 0 }
+                  delivered: { type: integer, minimum: 0 }
+                  claimed: { type: integer, minimum: 0 }
+                  carriedForward: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+
   /business/packages:
     get:
       tags: [business]
@@ -562,14 +704,19 @@ paths:
       tags: [business]
       x-contract-change: true # brifte yok; işletme girişi akışı (başvuru → admin onayı) bunu gerektiriyor
       summary: İşletme başvurusu; admin onayına kadar businessStatus PENDING
+      description: >-
+        Öneri. Doğrulanmış BUSINESS hesabı başına tek PENDING veya APPROVED kayıt.
+        REJECTED kayıtları denetim için korunur. Yeni başvuru ayrı bir kayıt açar.
+        Mobil istemci durumu GET /users/me üzerinden okuyabilir.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, category, address, lat, lng]
+              required: [name, category, address, lat, lng, neighborhoodId]
               properties:
+                neighborhoodId: { type: string, format: uuid, description: 'GET /neighborhoods listesinden seçilen mahalle' }
                 name: { type: string, example: Moda Fırını }
                 category: { $ref: '#/components/schemas/Category' }
                 address: { type: string }
@@ -577,6 +724,21 @@ paths:
                 lng: { type: number }
       responses:
         '202': { description: Başvuru alındı (PENDING) }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Hesabın bekleyen başvurusu veya onaylı işletmesi var.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      code: { type: string, enum: [BUSINESS_APPLICATION_EXISTS] }
+              example:
+                code: BUSINESS_APPLICATION_EXISTS
+                message: Bekleyen başvurunuz veya onaylı işletmeniz var.
         '400': { $ref: '#/components/responses/Error' }
 
   /admin/businesses/pending:
@@ -674,7 +836,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
     QrUnauthorized:
-      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon gerekli."
+      description: "UNAUTHORIZED: Geçerli oturum ve doğrulanmış telefon veya giriş e-postası gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -724,7 +886,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     AdminForbidden:
-      description: "FORBIDDEN: Aktif, telefonu doğrulanmış ADMIN hesabı gerekli."
+      description: "FORBIDDEN: Aktif, giriş kimliği doğrulanmış ADMIN hesabı gerekli."
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -759,6 +921,7 @@ components:
         - UNAUTHORIZED
         - FORBIDDEN
         - BUSINESS_ALREADY_REVIEWED
+        - BUSINESS_APPLICATION_EXISTS
         - NOT_FOUND
         - OUT_OF_STOCK
         - RESERVATION_EXPIRED
@@ -775,6 +938,18 @@ components:
         - RATE_LIMITED
 
     Phone: { type: string, description: E.164, pattern: '^\+[1-9][0-9]{7,14}$', example: '+905321234567' }
+    ContactPhone:
+      type: string
+      pattern: '^\+905[0-9]{9}$'
+      example: '+905321234567'
+      description: >-
+        Kullanıcının bildirdiği iletişim numarası. SMS ile doğrulanmaz, giriş kimliği değildir ve
+        benzersiz olmak zorunda değildir.
+    LoginEmail:
+      type: string
+      format: email
+      maxLength: 254
+      description: Normalize edilen (trim ve küçük harf) benzersiz giriş kimliği. Profil e-postası ile otomatik hesap bağlanmaz.
     Role: { type: string, enum: [CUSTOMER, BUSINESS, ADMIN], default: CUSTOMER }
 
     TokenPair:
@@ -786,11 +961,13 @@ components:
 
     User:
       type: object
-      required: [id, phone, phoneVerified, name, role]
+      required: [id, phone, phoneVerified, name, role, loginEmail, contactPhone]
       properties:
         id: { type: string, format: uuid }
-        phone: { $ref: '#/components/schemas/Phone' }
-        phoneVerified: { type: boolean, example: true }
+        phone: { type: string, nullable: true, pattern: '^\+[1-9][0-9]{7,14}$', description: E-posta ile açılan hesapta null olabilir. }
+        phoneVerified: { type: boolean, example: true, description: Yalnız gerçek SMS doğrulaması. }
+        loginEmail: { type: string, format: email, nullable: true, description: OTP ile doğrulanmış giriş e-postası; profil e-postasından bağımsızdır. }
+        contactPhone: { type: string, nullable: true, pattern: '^\+905[0-9]{9}$', description: Kullanıcının bildirdiği doğrulanmamış numara; girilmediyse veya hesap silindiyse null. }
         name: { type: string, example: Ayşe }
         email: { type: string, format: email, nullable: true }
         role: { $ref: '#/components/schemas/Role' }
@@ -827,6 +1004,7 @@ components:
     PackageStatus: { type: string, enum: [ACTIVE, SOLD_OUT, EXPIRED] }
     OrderType: { type: string, enum: [PURCHASE, DONATION, CLAIM] }
     OrderStatus: { type: string, enum: [PENDING_PAYMENT, PAID, PICKED_UP, CANCELLED, EXPIRED] }
+    ReservationPaymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], default: CARD, description: BANK_TRANSFER yalnız demo yapılandırmasında kabul edilir. }
     Allergen:
       type: string
       enum: [GLUTEN, CRUSTACEANS, EGGS, FISH, PEANUTS, SOY, MILK, NUTS, CELERY, MUSTARD, SESAME, SULPHITES, LUPIN, MOLLUSCS]
@@ -885,6 +1063,7 @@ components:
         quantity: { type: integer, example: 1 }
         totalPrice: { type: integer, description: kuruş (CLAIM için 0), example: 8990 }
         status: { $ref: '#/components/schemas/OrderStatus' }
+        paymentMethod: { type: string, enum: [CARD, BANK_TRANSFER], nullable: true, description: CLAIM ve yöntem seçimi olmayan eski kayıtlar null olabilir. }
         reservationExpiresAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
         pickedUpAt: { type: string, format: date-time, nullable: true }

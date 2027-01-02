@@ -24,6 +24,8 @@ class QrScreen extends ConsumerStatefulWidget {
 
 class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver {
   StreamSubscription<PushEvent>? _pushSub;
+  bool _pickupSignal = false;
+  bool _pickupShown = false;
 
   @override
   void initState() {
@@ -31,14 +33,24 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.addObserver(this);
     // Kasadaki okuyucu düşük parlaklıkta QR'ı zor okur.
     _setBrightness(true);
-    // İşletme QR'ı okuttuğu an kullanıcıya haber ver (ekran öylece açık kalmasın).
+    // Bildirim yalnız "siparişini sor" demektir; orderProvider aynı olayla kendini yeniler.
     _pushSub = ref.read(pushEventBusProvider).stream.listen((e) {
-      if (e.type == PushType.orderPickedUp && e.orderId == widget.orderId) _onPickedUp();
+      if (e.type == PushType.orderPickedUp && e.mayChange(widget.orderId)) _pickupSignal = true;
     });
   }
 
-  Future<void> _onPickedUp() async {
-    if (!mounted) return;
+  /// İşletme QR'ı okutunca kullanıcıya haber verir (ekran öylece açık kalmasın).
+  /// Teslimi sunucudaki sipariş söyler, bildirim değil; aynı bildirim iki kez gelse de bir kez çıkar.
+  void _onOrder(AsyncValue<Order>? prev, AsyncValue<Order> next) {
+    if (_pickupShown || next.isLoading) return;
+    if (next.valueOrNull?.status != OrderStatus.PICKED_UP) return;
+    final before = prev?.valueOrNull?.status;
+    if (!_pickupSignal && (before == null || before == OrderStatus.PICKED_UP)) return;
+    _pickupShown = true;
+    _showPickedUp();
+  }
+
+  Future<void> _showPickedUp() async {
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
@@ -74,11 +86,14 @@ class _QrScreenState extends ConsumerState<QrScreen> with WidgetsBindingObserver
     if (s == AppLifecycleState.resumed) {
       _setBrightness(true);
       ref.read(qrControllerProvider(widget.orderId).notifier).onResumed();
+      // Arka plandayken gelen teslim bildirimi gösterilmez; dönünce sipariş sorulur.
+      ref.invalidate(orderProvider(widget.orderId));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(orderProvider(widget.orderId), _onOrder);
     final async = ref.watch(qrControllerProvider(widget.orderId));
     final order = ref.watch(orderProvider(widget.orderId)).valueOrNull;
     final t = Theme.of(context);
